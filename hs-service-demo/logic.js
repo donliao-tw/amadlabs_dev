@@ -575,7 +575,8 @@
   var SHIFTS = ["日刀", "夜刀"];
   var PT_TBD = "待補病人資料";
   function isDealer(S) { return role(S) === "經銷商"; }
-  var TABLES = ["鐿鈦", "綜合", "北榮"];
+  // 刀表 are a back-office view, never chosen by the rep: a 報刀 lists items and the system files it.
+  var TABLES = ["經銷商出貨", "北榮", "台微醫", "鐿鈦", "綜合"];
   function isBV(S, locId) { return /北榮/.test(locName(S, locId)); }
   // A 綜合 product whose category has a 容量 field (PRP) is billed by what was bought but counted by what was used.
   function capOf(S, p) {
@@ -587,19 +588,18 @@
   function submitReport(S, d) {
     need(S, "report_submit");
     var dealer = isDealer(S);
-    var table = TABLES.indexOf(d.table) >= 0 ? d.table : "鐿鈦";
-    var sub = table === "北榮" ? (d.sub === "綜合" ? "綜合" : "鐿鈦") : table;
     var nhi = !dealer && d.src === "健保貨";
-    if (nhi && (role(S) !== "帳務部" || table !== "鐿鈦")) throw new Error("健保貨只能由帳務部在鐿鈦刀表新增");
-    if (table === "北榮" && !isBV(S, d.hospital)) throw new Error("北榮刀表的醫院固定是北榮");
-    if (table !== "北榮" && isBV(S, d.hospital)) throw new Error("醫院是北榮，請改選北榮刀表");
-    var boneTable = sub === "鐿鈦";
+    if (nhi && role(S) !== "帳務部") throw new Error("健保貨只能由帳務部新增");
+    var allItems = d.main.concat(d.screws);
+    var hasCustom = allItems.some(function (it) { var q = product(S, it.sku); return q && q.kind === "custom"; });
+    var hasBone = allItems.some(function (it) { var q = product(S, it.sku); return q && q.kind !== "custom"; });
+    if (nhi && hasCustom) throw new Error("健保貨只報骨板、骨釘");
     if (!d.date) throw new Error("請填手術日期");
     if (d.date > ymd(new Date())) throw new Error("手術日期不可晚於今天");
     if (!location(S, d.hospital)) throw new Error("請選醫院");
     if (!String(d.doctor || "").trim()) throw new Error("請填醫師");
     if (!String(d.patient || "").trim()) throw new Error("請填病人姓名（還不知道可填「" + PT_TBD + "」）");
-    var withShift = table === "鐿鈦" && !dealer && !nhi;
+    var withShift = hasBone && !dealer && !nhi;
     if (withShift && SHIFTS.indexOf(d.shift) < 0) throw new Error("請選刀別");
     if (!dealer && !nhi && !location(S, d.loc)) throw new Error("請選扣庫來源");
     var rep = role(S) === "業務" ? S.operator : String(d.rep || "").trim();
@@ -610,8 +610,6 @@
     items.forEach(function (it) {
       var pp = product(S, it.sku);
       if (!pp) throw new Error("品項不存在：" + it.sku);
-      if (boneTable && pp.kind === "custom") throw new Error(sub + "刀表只報骨板、骨釘；" + pp.name + " 請改用綜合" + (table === "北榮" ? "品項" : "刀表"));
-      if (!boneTable && pp.kind !== "custom") throw new Error("綜合" + (table === "北榮" ? "品項" : "刀表") + "不報骨板、骨釘");
       if (pp.kind === "plate" && !it.scrap && !(Number(it.holes) > 0)) throw new Error("骨板要填洞數：" + pp.name);
       if (capOf(S, pp) && !dealer) {
         if (!product(S, it.useSku) || !capOf(S, product(S, it.useSku))) throw new Error(pp.name + " 要選使用型號");
@@ -633,7 +631,7 @@
     });
     var r = {
       id: uid("R"), date: d.date, hospital: d.hospital, doctor: String(d.doctor).trim(),
-      table: table, sub: sub, dept: table === "綜合" ? String(d.dept || "").trim() : "",
+      dept: hasCustom ? String(d.dept || "").trim() : "",
       shift: withShift ? d.shift : null, patient: String(d.patient).trim(), mrn: String(d.mrn || "").trim(), deliverer: withShift ? String(d.deliverer || "").trim() : "",
       rep: dealer ? "" : rep, src: dealer ? "經銷商" : nhi ? "健保貨" : "內部", dealer: dealer ? (dealerOf(S) ? dealerOf(S).name : S.operator) : "", proxy: role(S) === "帳務部" && !nhi, whNote: "",
       loc: dealer || nhi ? null : d.loc, note: d.note || "", status: "pending", flags: [], units: null, history: [],
@@ -653,7 +651,7 @@
     };
     // 晚報 (provisional rule until 業務助理 supplies the real one): submitted after the day following surgery.
     if (r.src === "內部" && !r.proxy && r.createdAt.slice(0, 10) > shiftDate(r.date, 1)) r.flags.push({ t: "晚報", n: "暫定規則：手術隔天之後才提交（" + r.createdAt.slice(0, 16) + "）" });
-    r.history.push({ ts: r.createdAt, user: S.operator, role: role(S), sec: "建立", ch: [["建立報刀", "—", r.table + "刀表" + (r.table === "北榮" ? "（" + r.sub + "品項）" : "") + "｜" + r.src + "｜產品 " + items.length + " 項"]] });
+    r.history.push({ ts: r.createdAt, user: S.operator, role: role(S), sec: "建立", ch: [["建立報刀", "—", "依品項歸入：" + tablesOf(S, r).join("、") + "｜" + r.src + "｜產品 " + items.length + " 項"]] });
     S.reports.unshift(r);
     if (nhi) {
       notify(S, ["倉儲部"], "【重要】新增健保貨報刀", locName(S, r.hospital) + " " + r.date.slice(5) + " " + r.patient + "：請安排訂貨或出貨，並在報刀紀錄的倉儲備註記錄（提交人：" + S.operator + "）", r.id);
@@ -661,7 +659,7 @@
       return r;
     }
     log(S, "報刀送出", r.date + "｜" + locName(S, r.hospital) + "｜" + r.doctor + "｜" + items.length + " 項");
-    notify(S, ["帳務部", "倉儲部", "業務助理"], "新增報刀", tableOf(S, r) + "刀表 " + locName(S, r.hospital) + " " + r.date.slice(5) + " " + r.patient + "（" + r.src + "，提交人：" + S.operator + "）", r.id);
+    notify(S, ["帳務部", "倉儲部", "業務助理"], "新增報刀", locName(S, r.hospital) + " " + r.date.slice(5) + " " + r.patient + "（" + r.src + "，提交人：" + S.operator + "）", r.id);
     return r;
   }
 
@@ -723,14 +721,20 @@
   }
 
   // ---------- 報刀：刀表、使用台數、修改與異動確認、報刀狀況、刪除、通知（spec v34） ----------
-  // 刀表 follows the client's split: 北榮 by hospital; otherwise 骨板/骨釘 go to 鐿鈦 and other products to 綜合.
-  function tableOf(S, r) {
-    if (r.table) return r.table;
-    if (/北榮/.test(locName(S, r.hospital))) return "北榮";
-    var anyCustom = reportItems(r).some(function (it) { var p = product(S, it.sku); return p && p.kind === "custom"; });
-    var anyBone = reportItems(r).some(function (it) { var p = product(S, it.sku); return p && p.kind !== "custom"; });
-    return anyCustom && !anyBone ? "綜合" : "鐿鈦";
+  // 刀表 are derived from the report (client's rules, 2026-11-27); one report can sit in several:
+  //   經銷商出貨 = shipments to a dealer; 北榮 = every report at 北榮, any item; 台微醫 = uses a 台微醫 product;
+  //   鐿鈦 = uses 骨板/骨釘 (incl. 健保貨); 綜合 = uses anything other than 骨板/骨釘.
+  function tablesOf(S, r) {
+    var out = [];
+    if (r.src === "經銷商") out.push("經銷商出貨");
+    if (isBV(S, r.hospital)) out.push("北榮");
+    var items = reportItems(r), ps = items.map(function (it) { return product(S, it.sku); }).filter(Boolean);
+    if (ps.some(function (p) { return p.tw; })) out.push("台微醫");
+    if (ps.some(function (p) { return p.kind !== "custom"; })) out.push("鐿鈦");
+    if (ps.some(function (p) { return p.kind === "custom"; })) out.push("綜合");
+    return out;
   }
+  function tableOf(S, r) { return tablesOf(S, r).join("、"); }
   // 鐿鈦: one case with a main product is 1 台, screws only is 0; 綜合 counts used quantity. Dealer cases are not counted.
   function unitsAuto(S, r) {
     if (r.src !== "內部") return null;
@@ -1265,6 +1269,7 @@
     out.safety = safety;
     out.vendor = String(d.vendor == null ? (p ? p.vendor || "" : "") : d.vendor).trim();
     out.unit = String(d.unit || (p && p.unit) || "PCS").trim();
+    out.tw = d.tw == null ? !!(p && p.tw) : !!d.tw;
     return out;
   }
   function addProduct(S, d) {
@@ -1288,7 +1293,7 @@
     log(S, "新增品項", sku + " " + p.name);
     return p;
   }
-  var PRODUCT_LABELS = { name: "品名規格", group: "分類", price: "單價", vendor: "原廠", safety: "安全庫存", unit: "單位" };
+  var PRODUCT_LABELS = { name: "品名規格", group: "分類", price: "單價", vendor: "原廠", safety: "安全庫存", unit: "單位", tw: "台微醫產品" };
   function updateProduct(S, sku, d) {
     need(S, "settings_edit");
     var p = product(S, sku);
@@ -1300,8 +1305,8 @@
     }
     var ch = [];
     Object.keys(next).forEach(function (k) {
-      if (String(p[k] == null ? "" : p[k]) !== String(next[k])) {
-        ch.push(PRODUCT_LABELS[k] + " " + (p[k] == null ? "（空白）" : p[k]) + " → " + next[k]);
+      if (String(k === "tw" ? !!p[k] : p[k] == null ? "" : p[k]) !== String(next[k])) {
+        ch.push(PRODUCT_LABELS[k] + " " + (k === "tw" ? (p[k] ? "是" : "否") : p[k] == null ? "（空白）" : p[k]) + " → " + (k === "tw" ? (next[k] ? "是" : "否") : next[k]));
         p[k] = next[k];
       }
     });
@@ -1756,7 +1761,7 @@
 
     S.categories.push({ id: "cBONE", name: "人工骨／骨水泥", fields: [{ key: "f1", label: "院內碼", type: "text" }] });
     [["AB-0500", "人工骨填充物 5cc（示範）", 6800, "M0000001"], ["BC-4020", "骨水泥 40g（示範）", 6000, "M0000002"]].forEach(function (x, i) {
-      S.products.push({ sku: x[0], name: x[1], price: x[2], group: "人工骨／骨水泥", kind: "custom", cat: "cBONE", attrs: { f1: x[3] }, vendor: "示範原廠（人工骨）", safety: 5, unit: "盒" });
+      S.products.push({ sku: x[0], name: x[1], price: x[2], group: "人工骨／骨水泥", kind: "custom", cat: "cBONE", attrs: { f1: x[3] }, vendor: "示範原廠（人工骨）", safety: 5, unit: "盒", tw: x[0] === "BC-4020" });
       S.lots.push({ id: uid("L"), loc: "co", sku: x[0], lot: "AB-2607-" + (i + 1), exp: addDays(400 + i * 90), qty: 3 + i * 4 });
     });
     S.products.forEach(function (p) {
@@ -1965,7 +1970,7 @@
     company: company, hospitalCompany: hospitalCompany, updateCompany: updateCompany, UNITS: UNITS, productUsage: productUsage, addProduct: addProduct, updateProduct: updateProduct,
     setProductActive: setProductActive, deleteProduct: deleteProduct,
     ROLES: ROLES, OWNER: OWNER, ADMIN: ADMIN, isTop: isTop, CAPS: CAPS, SHIFTS: SHIFTS, PT_TBD: PT_TBD, FLAG_STATES: FLAG_STATES, ERROR_TYPES: ERROR_TYPES, MAIN_FIELDS: MAIN_FIELDS,
-    TABLES: TABLES, isBV: isBV, capOf: capOf, methodOf: methodOf, holesOf: holesOf, fillLots: fillLots, setWhNote: setWhNote, nhiPending: nhiPending,
+    TABLES: TABLES, tablesOf: tablesOf, isBV: isBV, capOf: capOf, methodOf: methodOf, holesOf: holesOf, fillLots: fillLots, setWhNote: setWhNote, nhiPending: nhiPending,
     favHosp: favHosp, toggleFavHosp: toggleFavHosp,
     unitOf: unitOf, isDealer: isDealer, tableOf: tableOf, unitsAuto: unitsAuto, unitsOf: unitsOf, report: report, canSeeReport: canSeeReport, visibleReports: visibleReports, isOwner: isOwner,
     myNotifs: myNotifs, markRead: markRead, editReport: editReport, pendingChanges: pendingChanges, confirmChange: confirmChange, flagText: flagText,

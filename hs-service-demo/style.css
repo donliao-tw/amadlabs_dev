@@ -539,6 +539,8 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .ktag.t-yb { background: #d6f2ee; color: #0f6b60; border-color: transparent; }
 .ktag.t-zh { background: #e3e4fb; color: #3b3f9c; border-color: transparent; }
 .ktag.t-bv { background: #efdffb; color: #6c2a9a; border-color: transparent; }
+.ktag.t-tw { background: #fde6cf; color: #8a4a06; border-color: transparent; }
+.ktag.t-dl { background: #e1e7ef; color: #3b4a5e; border-color: transparent; }
 .seg button.seg-alert { color: #c2410c; font-weight: 700; }
 .rec-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; }
 .rec-sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -567,6 +569,8 @@ select { max-width: 100%; text-overflow: ellipsis; }
   :root:not([data-theme="light"]) .ktag.t-yb { background: #0f3d38; color: #7ee0d2; }
   :root:not([data-theme="light"]) .ktag.t-zh { background: #26285e; color: #b8bbff; }
   :root:not([data-theme="light"]) .ktag.t-bv { background: #3c2050; color: #e0b6ff; }
+  :root:not([data-theme="light"]) .ktag.t-tw { background: #4a2d0a; color: #ffc98a; }
+  :root:not([data-theme="light"]) .ktag.t-dl { background: #2a3442; color: #b9c6d8; }
   :root:not([data-theme="light"]) .note-red { color: #fca5a5; }
   :root:not([data-theme="light"]) .note-amber { color: #fcd34d; }
   :root:not([data-theme="light"]) .old { color: #fca5a5; }

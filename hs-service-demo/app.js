@@ -244,7 +244,7 @@
   }
   function newDraft() {
     var h = firstHospital();
-    return { table: "鐿鈦", sub: "鐿鈦", src: "內部", date: L.ymd(new Date()), hospital: h, doctor: "", loc: h, note: "", shift: "日刀", patient: "", mrn: "", deliverer: "", rep: "", dept: "",
+    return { src: "內部", date: L.ymd(new Date()), hospital: h, doctor: "", loc: h, note: "", shift: "日刀", patient: "", mrn: "", deliverer: "", rep: "", dept: "",
       main: [], srows: [], crows: [], picks: [], sp: { box: "" }, showPicker: false };
   }
   function pickedMap() {
@@ -267,18 +267,14 @@
       if (sc > 0) out.push(Object.assign({ sku: row.sku, lot: row.lot || "", qty: sc, scrap: true }, extra || {}));
       return out;
     };
-    var bone = boneMode(), main = [], screws = [];
-    if (bone) {
-      D.main.forEach(function (r) { main = main.concat(split(r, { holes: r.holes })); });
-      D.srows.forEach(function (r) { var sku = screwSku(r.series, r.len); if (sku) screws = screws.concat(split({ sku: sku, lot: r.lot, qty: r.qty, scrap: r.scrap })); });
-      if (!L.isDealer(S) && D.src !== "健保貨") screws = screws.concat(order.map(function (k) { return groups[k]; }));
-    } else {
-      D.crows.forEach(function (r) { main.push({ sku: r.sku, lot: r.lot || "", qty: Math.floor(Number(r.qty)) || 0, useSku: r.useSku, useQty: r.useQty === "" ? NaN : Number(r.useQty) }); });
-    }
-    return { table: D.table, sub: D.sub, src: D.src, date: D.date, hospital: D.hospital, doctor: D.doctor, loc: D.loc, note: D.note, shift: D.shift, patient: D.patient, mrn: D.mrn,
+    var main = [], screws = [];
+    D.main.forEach(function (r) { main = main.concat(split(r, { holes: r.holes })); });
+    D.srows.forEach(function (r) { var sku = screwSku(r.series, r.len); if (sku) screws = screws.concat(split({ sku: sku, lot: r.lot, qty: r.qty, scrap: r.scrap })); });
+    if (!L.isDealer(S) && D.src !== "健保貨") screws = screws.concat(order.map(function (k) { return groups[k]; }));
+    if (D.src !== "健保貨") D.crows.forEach(function (r) { main.push({ sku: r.sku, lot: r.lot || "", qty: Math.floor(Number(r.qty)) || 0, useSku: r.useSku, useQty: r.useQty === "" ? NaN : Number(r.useQty) }); });
+    return { src: D.src, date: D.date, hospital: D.hospital, doctor: D.doctor, loc: D.loc, note: D.note, shift: D.shift, patient: D.patient, mrn: D.mrn,
       deliverer: D.deliverer, rep: D.rep, dept: D.dept, main: main, screws: screws };
   }
-  function boneMode() { return D.table === "鐿鈦" || (D.table === "北榮" && D.sub === "鐿鈦"); }
   function noStock() { return L.isDealer(S) || D.src === "健保貨"; }
   function screwSeries() {
     var m = {};
@@ -343,15 +339,9 @@
       '<div style="margin-top:12px"><button type="button" class="btn btn-sm btn-primary" data-act="close-picker">完成選取</button></div></div>';
   }
 
-  var TABLE_HELP = {
-    "鐿鈦": "骨板、骨釘的報刀。骨板要填洞數；骨釘每個長度一列，也可以直接在骨釘盒上點格子。",
-    "綜合": "骨板、骨釘以外的品項，例如 PRP、人工骨、骨水泥。PRP 要填使用型號與使用數量（未使用填 0）。",
-    "北榮": "醫院是北榮的所有報刀。先選這次是鐿鈦品項還是綜合品項，一筆報刀不能混合。"
-  };
   function hospitalSelect() {
     var hospitals = L.hospitals(S), fav = L.favHosp(S);
-    if (D.table === "北榮") return '<label class="field">醫院<input readonly value="北榮（北榮刀表固定）"></label>';
-    var list = hospitals.filter(function (h) { return !L.isBV(S, h.id); });
+    var list = hospitals;
     var favs = list.filter(function (h) { return fav.indexOf(h.id) >= 0; }), rest = list.filter(function (h) { return fav.indexOf(h.id) < 0; });
     var hn = function (h) { return h.name + (h.pending ? "（待建檔）" : ""); };
     var on = fav.indexOf(D.hospital) >= 0;
@@ -407,23 +397,19 @@
   function reportFormHtml() {
     var dealer = L.isDealer(S), myRole = L.role(S), nhi = D.src === "健保貨";
     var reps = S.users.filter(function (u) { return u.role === "業務"; });
-    var tableSeg = '<div class="seg">' + L.TABLES.map(function (t) { return '<button type="button" data-act="rf-table" data-v="' + t + '" aria-pressed="' + (D.table === t) + '">' + t + "刀表</button>"; }).join("") + "</div>";
-    var help = '<p class="muted rf-help">' + TABLE_HELP[D.table] + (D.table !== "北榮" ? "　<b>醫院是北榮請改選北榮刀表。</b>" : "") + "</p>";
-    var srcSeg = myRole === "帳務部" && D.table === "鐿鈦" ? '<div class="row" style="margin-bottom:10px"><span class="muted">報刀來源</span><div class="seg">' +
+    var srcSeg = myRole === "帳務部" ? '<div class="row" style="margin-bottom:10px"><span class="muted">報刀來源</span><div class="seg">' +
       [["內部", "內部報刀（代業務）"], ["健保貨", "健保貨"]].map(function (x) { return '<button type="button" data-act="rf-src" data-v="' + x[0] + '" aria-pressed="' + (D.src === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div></div>" : "";
-    var subSeg = D.table === "北榮" ? '<div class="row" style="margin-bottom:10px"><span class="muted">品項類型</span><div class="seg">' +
-      ["鐿鈦", "綜合"].map(function (x) { return '<button type="button" data-act="rf-sub" data-v="' + x + '" aria-pressed="' + (D.sub === x) + '">' + x + "品項</button>"; }).join("") + "</div></div>" : "";
-    var bone = D.table === "鐿鈦", withShift = bone && !dealer && !nhi;
+    var hasBone = D.main.length + D.srows.length + D.picks.length > 0, hasCustom = !nhi && D.crows.length > 0, withShift = hasBone && !dealer && !nhi;
     var repField = dealer ? "" : myRole === "業務" ? '<label class="field">業務人員<input readonly value="' + esc(S.operator) + '（本人）"></label>'
       : '<label class="field">業務人員' + (nhi ? "（選填）" : "（代報）") + '<select data-bind="r-rep">' + options([{ v: "", t: nhi ? "不指定" : "請選擇" }].concat(reps.map(function (u) { return { v: u.name, t: u.name }; })), D.rep) + "</select></label>";
     var docs = {};
     S.reports.forEach(function (r) { docs[r.doctor] = 1; });
-    var n = boneMode() ? D.main.length + D.srows.length + D.picks.length : D.crows.length;
-    var body = tableSeg + help + srcSeg + subSeg + '<form data-form="report"><div class="grid">' +
+    var n = D.main.length + D.srows.length + D.picks.length + (nhi ? 0 : D.crows.length);
+    var body = srcSeg + '<form data-form="report"><div class="grid">' +
       '<label class="field">手術日期<input type="date" data-bind="date" value="' + esc(D.date) + '"></label>' + hospitalSelect() +
       '<label class="field">醫師<input data-bind="doctor" list="doctors" value="' + esc(D.doctor) + '" placeholder="輸入或選擇"></label>' +
       (withShift ? '<label class="field">刀別<select data-bind="r-shift">' + options(L.SHIFTS.map(function (x) { return { v: x, t: x }; }), D.shift) + "</select></label>" : "") +
-      (D.table === "綜合" ? '<label class="field">科別（選填）<input data-bind="r-dept" value="' + esc(D.dept) + '"></label>' : "") +
+      (hasCustom ? '<label class="field">科別（選填）<input data-bind="r-dept" value="' + esc(D.dept) + '"></label>' : "") +
       '<label class="field">病人姓名<input data-bind="r-patient" value="' + esc(D.patient) + '" placeholder="還不知道就填「' + L.PT_TBD + '」"></label>' +
       '<label class="field">病例號<input data-bind="r-mrn" value="' + esc(D.mrn) + '" placeholder="選填"></label>' + repField +
       (withShift ? '<label class="field">送器械人員<input data-bind="r-deliverer" value="' + esc(D.deliverer) + '" placeholder="選填"></label>' : "") +
@@ -432,7 +418,8 @@
       '<datalist id="doctors">' + Object.keys(docs).map(function (x) { return '<option value="' + esc(x) + '">'; }).join("") + "</datalist>" +
       (dealer ? '<p class="muted" style="margin:8px 0 0">經銷商報刀：用的是貴公司買斷的貨，不扣公司庫存；不分日夜刀、不判定晚報與報錯。</p>' : "") +
       (nhi ? '<p class="note-amber">健保貨：帳務部收到訂單後報刀。不分刀別、不判定報刀狀況、不計算使用台數；送出後以「重要」通知倉儲部，倉儲在倉儲備註記錄訂貨或出貨。</p>' : "") +
-      "<h4>產品明細</h4>" + (boneMode() ? boneRowsHtml() : customRowsHtml()) +
+      "<h4>產品明細</h4>" + '<p class="muted" style="margin:0 0 8px">不用選刀表：把這台刀用到的品項都列進來就好，刀表由內勤依品項與醫院自動歸類。</p>' +
+      "<h5>骨板、骨釘</h5>" + boneRowsHtml() + (nhi ? "" : "<h5>其他品項（PRP、人工骨、骨水泥…）</h5>" + customRowsHtml()) +
       '<div class="submitbar"><button type="submit" class="btn btn-primary"' + (n ? "" : " disabled") + ">送出報刀" + (n ? "（" + n + " 項）" : "") + "</button></div></form>";
     return card("NEW", "新增報刀", body);
   }
@@ -664,8 +651,8 @@
   }
 
   // ---------------- 報刀紀錄、單筆紀錄、異動待確認、通知（spec v34） ----------
-  var TABLE_CLASS = { "鐿鈦": "t-yb", "綜合": "t-zh", "北榮": "t-bv" };
-  function tableTag(r) { var t = L.tableOf(S, r); return '<span class="ktag ' + (TABLE_CLASS[t] || "") + '">' + t + "</span>"; }
+  var TABLE_CLASS = { "鐿鈦": "t-yb", "綜合": "t-zh", "北榮": "t-bv", "台微醫": "t-tw", "經銷商出貨": "t-dl" };
+  function tableTag(r) { return L.tablesOf(S, r).map(function (t) { return '<span class="ktag ' + (TABLE_CLASS[t] || "") + '">' + t + "</span>"; }).join(" ") || '<span class="muted">—</span>'; }
   function flagBadges(r) {
     if (r.src !== "內部") return "";
     if (!r.flags || !r.flags.length) return '<span class="badge approved">正常</span>';
@@ -677,7 +664,7 @@
     return m;
   }
   function reportListHtml() {
-    var all = L.visibleReports(S).filter(function (r) { return repTable === "all" || L.tableOf(S, r) === repTable; });
+    var all = L.visibleReports(S).filter(function (r) { return repTable === "all" || L.tablesOf(S, r).indexOf(repTable) >= 0; });
     var inRange = function (r) {
       var q = repQ.trim();
       return (!repFrom || r.date >= repFrom) && (!repTo || r.date <= repTo) && (!repHosp || r.hospital === repHosp) && (!repSrc || r.src === repSrc) &&
@@ -694,7 +681,7 @@
       return '<button data-act="rep-filter" data-v="' + t[0] + '" aria-pressed="' + (repFilter === t[0]) + '"' + (t[0] === "changes" && t[2] ? ' class="seg-alert"' : "") + ">" + t[1] + "　" + t[2] + "</button>";
     }).join("") + "</div>";
     var head = '<div class="row">' + seg + (can("report_all") ? '<button class="btn btn-sm" data-act="export-csv">匯出 CSV</button>' : "") + "</div>";
-    var tabT = '<div class="seg" style="margin-bottom:10px">' + [["all", "全部刀表"]].concat(L.TABLES.map(function (t) { return [t, t + "刀表"]; })).map(function (t) {
+    var tabT = mine ? "" : '<div class="seg" style="margin-bottom:10px">' + [["all", "全部刀表"]].concat(L.TABLES.map(function (t) { return [t, t + "刀表"]; })).map(function (t) {
       return '<button data-act="rep-table" data-v="' + t[0] + '" aria-pressed="' + (repTable === t[0]) + '">' + t[1] + "</button>";
     }).join("") + "</div>";
     var hosps = S.locations.filter(function (l) { return l.type === "hospital"; });
@@ -717,14 +704,14 @@
       var sk = Object.keys(series), screwTxt = sk.slice(0, 2).map(function (k) { return k + " ×" + series[k]; }).join("、") + (sk.length > 2 ? " +" + (sk.length - 2) : "");
       var custom = main.filter(function (it) { return it.useSku; });
       var u = L.unitsOf(S, r);
-      return '<tr class="click" data-act="open-report" data-id="' + r.id + '"><td>' + tableTag(r) + "</td><td>" + esc(r.date) + "</td><td>" + esc(r.shift || "—") + "</td><td>" + esc(L.locName(S, r.hospital)) + "</td><td>" + esc(r.doctor) + "</td>" +
+      return '<tr class="click" data-act="open-report" data-id="' + r.id + '">' + (mine ? "" : "<td>" + tableTag(r) + "</td>") + "<td>" + esc(r.date) + "</td><td>" + esc(r.shift || "—") + "</td><td>" + esc(L.locName(S, r.hospital)) + "</td><td>" + esc(r.doctor) + "</td>" +
         "<td>" + esc(r.patient || "") + (chgMap[r.id] ? ' <span class="badge expired">異動</span>' : "") + '<small class="sub2 code">' + esc(r.mrn || "") + "</small></td>" +
         "<td>" + (main.length ? esc(pName(main[0].sku)) + (main[0].holes ? "（" + main[0].holes + "洞）" : "") + (main.length > 1 ? " 等 " + main.length + " 項" : "") : "—") +
           (screwTxt ? '<small class="sub2">使用骨釘 ' + esc(screwTxt) + "</small>" : "") + (custom.length ? '<small class="sub2">使用 ' + esc(custom.map(function (it) { return it.useSku + " ×" + it.useQty + "・" + it.method; }).join("、")) + "</small>" : "") + (r.dept ? '<small class="sub2">科別 ' + esc(r.dept) + "</small>" : "") + "</td>" +
         '<td class="num">' + (u == null ? "—" : u) + "</td><td>" + esc(r.src === "經銷商" ? r.dealer : r.rep || "") + '</td><td><span class="badge src-' + (r.src === "內部" ? "in" : r.src === "經銷商" ? "dl" : "nhi") + '">' + esc(r.src) + "</span></td><td>" + (r.src === "內部" ? flagBadges(r) : '<span class="muted">—</span>') + '</td><td><span class="badge ' + r.status + '">' + L.STATUS[r.status] + "</span></td></tr>";
     }).join("");
-    return card("LIST", mine ? "我的報刀" : "報刀紀錄", filters + '<div class="table-wrap"><table class="table"><thead><tr><th>刀表</th><th>手術日期</th><th>刀別</th><th>醫院</th><th>醫師</th><th>病人／病例號</th><th>品項</th><th class="num">使用台數</th><th>業務／經銷商</th><th>報刀來源</th><th>報刀狀況</th><th>狀態</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="12" class="empty">沒有符合條件的報刀</td></tr>') + "</tbody></table></div>" +
+    return card("LIST", mine ? "我的報刀" : "報刀紀錄", filters + '<div class="table-wrap"><table class="table"><thead><tr>' + (mine ? "" : "<th>刀表</th>") + '<th>手術日期</th><th>刀別</th><th>醫院</th><th>醫師</th><th>病人／病例號</th><th>品項</th><th class="num">使用台數</th><th>業務／經銷商</th><th>報刀來源</th><th>報刀狀況</th><th>狀態</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="' + (mine ? 11 : 12) + '" class="empty">沒有符合條件的報刀</td></tr>') + "</tbody></table></div>" +
       '<p class="muted" style="margin-top:10px">點一列開啟單筆紀錄。' + (mine ? "只顯示你自己的報刀。" : "") + "晚報規則客戶還沒提供，目前暫定「手術隔天之後才提交」。</p>", head);
   }
   function changesHtml(chg) {
@@ -754,15 +741,20 @@
 
   // Product details laid out like the client's 刀表: 鐿鈦 with 洞數／使用骨釘／長度／報廢, 綜合 with 使用型號／使用數量／術式.
   function itemsTableHtml(r, items) {
-    var bone = r.table === "鐿鈦" || (r.table === "北榮" && r.sub !== "綜合");
-    if (bone) {
-      return tbl(["#", "產品品名", "洞數", "產品型號", "批號", "使用骨釘", "長度", "使用數量", "報廢"], items.map(function (it, i) {
+    var boneItems = items.filter(function (it) { var p = L.product(S, it.sku); return !p || p.kind !== "custom"; });
+    var customItems = items.filter(function (it) { var p = L.product(S, it.sku); return p && p.kind === "custom"; });
+    var out = "";
+    if (boneItems.length) {
+      items = boneItems;
+      out += (customItems.length ? "<h5>骨板、骨釘</h5>" : "") + tbl(["#", "產品品名", "洞數", "產品型號", "批號", "使用骨釘", "長度", "使用數量", "報廢"], items.map(function (it, i) {
         var p = L.product(S, it.sku) || {}, screw = p.kind === "screw";
         return '<tr><td class="num">' + (i + 1) + "</td><td><b>" + esc(screw ? "骨釘" : p.name || it.sku) + "</b></td><td>" + (screw ? "—" : esc(it.holes || "—")) + '</td><td class="code">' + esc(screw ? "（倉儲填）" : it.sku) + '</td><td class="code">' + esc(it.lot || "（待補）") + "</td>" +
           "<td>" + (screw ? esc(p.series) : "—") + "</td><td>" + (screw ? esc(p.len) + " mm" : "—") + '</td><td class="num">' + (it.scrap ? 0 : it.qty) + '</td><td class="num">' + (it.scrap ? '<b class="mv-down">' + it.qty + "</b>" : 0) + "</td></tr>";
       }).join(""));
     }
-    return tbl(["#", "產品品名", "數量", "批號", "使用型號", "使用數量", "術式"], items.map(function (it, i) {
+    if (!customItems.length) return out;
+    items = customItems;
+    return out + (boneItems.length ? "<h5>其他品項</h5>" : "") + tbl(["#", "產品品名", "數量", "批號", "使用型號", "使用數量", "術式"], items.map(function (it, i) {
       return '<tr><td class="num">' + (i + 1) + "</td><td><b>" + esc(pName(it.sku)) + '</b></td><td class="num">' + it.qty + '</td><td class="code">' + esc(it.lot || "（待補）") + "</td><td>" + esc(it.useSku && it.useSku !== it.sku ? it.useSku : it.useSku ? it.useSku : "—") + '</td><td class="num">' + (it.useQty != null ? it.useQty : it.qty) + "</td><td>" + esc(it.method || L.methodOf(S, it.sku)) + "</td></tr>";
     }).join(""));
   }
@@ -770,17 +762,16 @@
   // ---- 送出前檢查 ----
   function openSubmitCheck() {
     var d = draftPayload(), dealer = L.isDealer(S);
-    var fake = { table: d.table, hospital: d.table === "北榮" ? "h6" : d.hospital, main: d.main, screws: d.screws };
-    if (d.table === "北榮") d.hospital = "h6";
+    var fake = { src: d.src, hospital: d.hospital, main: d.main, screws: d.screws };
     var items = d.main.concat(d.screws);
     if (!items.length) return toast("先加入品項", true);
     openDialog("送出前檢查", function () {
-      var nhi = d.src === "健保貨", withShift = d.table === "鐿鈦" && !dealer && !nhi;
-      var kv = [["刀表", d.table + "刀表" + (d.table === "北榮" ? "（" + d.sub + "品項）" : "")], ["報刀來源", dealer ? "經銷商報刀" : nhi ? "健保貨" : L.role(S) === "帳務部" ? "內部報刀（帳務代業務報刀）" : "內部報刀"], ["手術日期", d.date], ["醫院", L.locName(S, d.hospital)], ["醫師", d.doctor]]
-        .concat(withShift ? [["刀別", d.shift]] : []).concat(d.table === "綜合" ? [["科別", d.dept || "—"]] : []).concat([["病人姓名", d.patient], ["病例號", d.mrn || "—"]])
+      var nhi = d.src === "健保貨", hasBone = items.some(function (it) { var p = L.product(S, it.sku); return !p || p.kind !== "custom"; }), hasCustom = items.some(function (it) { var p = L.product(S, it.sku); return p && p.kind === "custom"; }), withShift = hasBone && !dealer && !nhi;
+      var kv = [["歸入刀表（系統自動）", L.tablesOf(S, Object.assign({}, fake, { src: dealer ? "經銷商" : d.src })).join("、") || "—"], ["報刀來源", dealer ? "經銷商報刀" : nhi ? "健保貨" : L.role(S) === "帳務部" ? "內部報刀（帳務代業務報刀）" : "內部報刀"], ["手術日期", d.date], ["醫院", L.locName(S, d.hospital)], ["醫師", d.doctor]]
+        .concat(withShift ? [["刀別", d.shift]] : []).concat(hasCustom ? [["科別", d.dept || "—"]] : []).concat([["病人姓名", d.patient], ["病例號", d.mrn || "—"]])
         .concat(dealer ? [] : [["業務人員", L.role(S) === "業務" ? S.operator : d.rep || (nhi ? "不指定" : "（未選）")]]).concat(withShift ? [["送器械人員", d.deliverer || "—"]] : []).concat(dealer || nhi ? [] : [["扣庫來源", L.locName(S, d.loc)]]).concat([["報刀備註", d.note || "—"]]);
       return '<dl class="kv">' + kv.map(function (x) { return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl>" +
-        itemsTableHtml({ table: d.table, sub: d.sub }, items) +
+        itemsTableHtml(fake, items) +
         '<div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn" data-close>返回修改</button><button class="btn btn-primary" data-act="submit-confirm">確認送出</button></div>';
     });
   }
@@ -796,7 +787,7 @@
     var r = L.report(S, id), owner = L.isOwner(S, r), staff = can("report_status"), dealer = r.src === "經銷商";
     var its = L.reportItems(r), missing = its.map(function (it, i) { return it.lot || it.slots ? -1 : i; }).filter(function (i) { return i >= 0; });
     var canEdit = !r.deleted && (owner || staff);
-    var head = '<div class="rec-head">' + tableTag(r) + (r.table === "北榮" ? '<span class="badge">' + esc(r.sub) + "品項</span>" : "") + (r.dept ? '<span class="badge">科別 ' + esc(r.dept) + "</span>" : "") + '<span class="badge">' + esc(r.src) + "報刀" + (r.proxy ? "・帳務代報" : "") + '</span><span class="badge ' + r.status + '">' + L.STATUS[r.status] + "</span>" + flagBadges(r) +
+    var head = '<div class="rec-head">' + tableTag(r) + (r.dept ? '<span class="badge">科別 ' + esc(r.dept) + "</span>" : "") + '<span class="badge">' + esc(r.src) + "報刀" + (r.proxy ? "・帳務代報" : "") + '</span><span class="badge ' + r.status + '">' + L.STATUS[r.status] + "</span>" + flagBadges(r) +
       (r.deleted ? '<span class="badge expired">已刪除</span>' : "") + '<span class="muted">提交時間 ' + esc(r.createdAt.slice(0, 16)) + "（系統記錄）</span></div>" +
       (r.deleted ? '<div class="note-red">此報刀已於 ' + esc(r.delInfo.at.slice(0, 16)) + " 由 " + esc(r.delInfo.by) + " 刪除；原因：" + esc(r.delInfo.reason) + "。以下為刪除前的內容。</div>" : "");
     var main;
@@ -2304,7 +2295,7 @@
       var all = 0, co = L.companyQty(S, p.sku);
       S.lots.forEach(function (l) { if (l.sku === p.sku) all += l.qty; });
       var low = typeof p.safety === "number" && p.safety > 0 && co < p.safety, off = p.active === false;
-      return '<tr class="click' + (off ? " row-off" : "") + '" data-act="item-edit" data-sku="' + esc(p.sku) + '"><td class="code">' + esc(p.sku) + "</td><td><span class=\"cellstack\">" + esc(p.name) + "<small>" + esc(p.group || "") + "</small></span></td><td>" + esc(L.kindName(S, p)) + "</td><td>" + esc(p.vendor || "—") + "</td><td>" + esc(p.unit || "") + "</td>" +
+      return '<tr class="click' + (off ? " row-off" : "") + '" data-act="item-edit" data-sku="' + esc(p.sku) + '"><td class="code">' + esc(p.sku) + "</td><td><span class=\"cellstack\">" + esc(p.name) + "<small>" + esc(p.group || "") + "</small></span></td><td>" + esc(L.kindName(S, p)) + (p.tw ? ' <span class="ktag t-tw">台微醫</span>' : "") + "</td><td>" + esc(p.vendor || "—") + "</td><td>" + esc(p.unit || "") + "</td>" +
         (priceOn ? '<td class="num">' + num(p.price) + "</td>" : "") + '<td class="num">' + (p.safety || 0) + '</td><td class="num"><b class="' + (low ? "mv-down" : "") + '">' + co + '</b><small class="cellnote">全部 ' + all + "</small></td>" +
         "<td>" + (off ? '<span class="badge expired">停用</span>' : '<span class="badge approved">啟用</span>') + "</td></tr>";
     }).join("");
@@ -2329,8 +2320,8 @@
   function openItem(sku) {
     var p = sku ? L.product(S, sku) : null;
     var firstCat = (S.categories || [])[0];
-    PE = p ? { sku: p.sku, kind: p.kind === "custom" ? "cat:" + p.cat : p.kind, name: p.name, group: p.group || "", vendor: p.vendor || "", unit: p.unit || "PCS", price: p.price, safety: p.safety || 0, attrs: JSON.parse(JSON.stringify(p.attrs || {})), isNew: false }
-      : { sku: "", kind: itemKind.indexOf("cat:") === 0 ? itemKind : "plate", name: "", group: "", vendor: "", unit: "PCS", price: 0, safety: 0, attrs: {}, isNew: true };
+    PE = p ? { sku: p.sku, kind: p.kind === "custom" ? "cat:" + p.cat : p.kind, name: p.name, group: p.group || "", vendor: p.vendor || "", unit: p.unit || "PCS", price: p.price, safety: p.safety || 0, tw: !!p.tw, attrs: JSON.parse(JSON.stringify(p.attrs || {})), isNew: false }
+      : { sku: "", kind: itemKind.indexOf("cat:") === 0 ? itemKind : "plate", name: "", group: "", vendor: "", unit: "PCS", price: 0, safety: 0, tw: false, attrs: {}, isNew: true };
     if (PE.isNew && PE.kind === "screw") PE.kind = firstCat ? "cat:" + firstCat.id : "plate";
     openDialog(p ? "編輯品項 " + p.sku : "新增品項", itemFormHtml, true);
   }
@@ -2347,6 +2338,7 @@
       '<label class="field">產品編號<input data-bind="pe-sku" value="' + esc(PE.sku) + '"' + (PE.isNew ? "" : " readonly") + ' placeholder="例如 4R301046"></label>' +
       '<label class="field wide">品名規格<input data-bind="pe-name" value="' + esc(PE.name) + '"></label>' +
       (PE.kind === "plate" ? '<label class="field">分類<input data-bind="pe-group" list="peGroups" value="' + esc(PE.group) + '"><datalist id="peGroups">' + Object.keys(groups).map(function (g) { return '<option value="' + esc(g) + '">'; }).join("") + "</datalist></label>" : "") +
+      '<label class="field check" style="align-self:flex-end"><input type="checkbox" data-bind="pe-tw"' + (PE.tw ? " checked" : "") + '> 台微醫產品（報刀會歸入台微醫刀表）</label>' +
       '<label class="field">原廠<input data-bind="pe-vendor" list="peVendors" value="' + esc(PE.vendor) + '"><datalist id="peVendors">' + Object.keys(vendors).map(function (v) { return '<option value="' + esc(v) + '">'; }).join("") + "</datalist></label>" +
       '<label class="field">單位<select data-bind="pe-unit">' + options(L.UNITS.concat(L.UNITS.indexOf(PE.unit) < 0 ? [PE.unit] : []).map(function (u) { return { v: u, t: u }; }), PE.unit) + "</select></label>" +
       (priceOn ? '<label class="field">單價<input type="number" min="0" step="1" data-bind="pe-price" value="' + esc(PE.price) + '"></label>' : "") +
@@ -2379,6 +2371,7 @@
     if (t.id === "itemSearch") { itemQ = t.value; var h = document.getElementById("itemsHost"); if (h) { h.innerHTML = itemsTable(); labelTables(h); } return; }
     if (!b || !PE || b.indexOf("pe-") !== 0) return;
     if (b === "pe-attr") PE.attrs[t.getAttribute("data-k")] = t.value;
+    else if (b === "pe-tw") PE.tw = t.checked;
     else PE[b.slice(3)] = t.value;
   });
   document.addEventListener("change", function (e) {
@@ -2395,7 +2388,7 @@
   document.addEventListener("submit", function (e) {
     if (!(e.target.getAttribute && e.target.getAttribute("data-form") === "item")) return;
     e.preventDefault();
-    var d = { name: PE.name, vendor: PE.vendor, unit: PE.unit, safety: PE.safety, attrs: PE.attrs };
+    var d = { name: PE.name, tw: PE.tw, vendor: PE.vendor, unit: PE.unit, safety: PE.safety, attrs: PE.attrs };
     if (can("view_price")) d.price = PE.price;
     if (PE.kind === "plate") d.group = PE.group;
     var isNew = PE.isNew;
@@ -2412,13 +2405,7 @@
     var el = e.target.closest && e.target.closest("[data-act]");
     if (!el) return;
     var a = el.getAttribute("data-act"), v = el.getAttribute("data-v"), i = +el.getAttribute("data-i");
-    if (a === "rf-table") {
-      D.table = v; D.sub = "鐿鈦"; D.main = []; D.srows = []; D.crows = []; D.picks = []; D.showPicker = false;
-      if (v !== "鐿鈦") D.src = "內部";
-      if (v === "北榮") { D.hospital = "h6"; D.loc = "h6"; } else if (L.isBV(S, D.hospital)) { D.hospital = firstHospital(); D.loc = D.hospital; }
-      render();
-    } else if (a === "rf-sub") { D.sub = v; D.main = []; D.srows = []; D.crows = []; D.picks = []; render(); }
-    else if (a === "rf-src") { D.src = v; D.picks = []; D.showPicker = false; render(); }
+    if (a === "rf-src") { D.src = v; D.picks = []; D.showPicker = false; if (v === "健保貨") D.crows = []; render(); }
     else if (a === "rf-add-plate") {
       var pl = S.products.filter(function (p) { return p.kind === "plate" && p.active !== false && (noStock() || L.totalQty(S, D.loc, p.sku) > 0); })[0] || S.products.filter(function (p) { return p.kind === "plate"; })[0];
       D.main.push({ sku: pl.sku, holes: L.holesOf(pl) || "", lot: "", qty: 1, scrap: 0 }); render();
