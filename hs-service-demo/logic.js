@@ -411,7 +411,7 @@
   function ensureProduct(S, bandName, label) {
     var sku = skuFor(bandName, label);
     if (!product(S, sku)) {
-      S.products.push({ sku: sku, name: bandName + " " + label, price: 800, group: bandName + " 骨釘", kind: "screw", series: bandName, len: String(label), unit: "支", company: "HX", vendor: "示範原廠（骨材）", active: true });
+      S.products.push({ sku: sku, name: bandName + " " + label, price: 800, group: bandName + " 骨釘", kind: "screw", series: bandName, len: String(label), unit: "支", vendor: "示範原廠（骨材）", active: true });
     }
     return sku;
   }
@@ -1036,7 +1036,7 @@
     S.reports.forEach(function (r) { if (r.hospital === id || r.loc === id) u.reports++; });
     return u;
   }
-  var HOSP_FIELDS = [["name", "簡稱"], ["fullName", "全名"], ["code", "院所代碼"], ["addr", "地址"], ["tel", "電話"], ["contact", "聯絡窗口"]];
+  var HOSP_FIELDS = [["name", "簡稱"], ["fullName", "全名"], ["code", "院所代碼"], ["addr", "地址"], ["tel", "電話"], ["contact", "聯絡窗口"], ["company", "簽約開票公司"]];
   function cleanHospital(S, d, id) {
     var name = String(d.name || "").trim();
     if (!name) throw new Error("醫院簡稱必填（報刀選單顯示這個名稱）");
@@ -1044,6 +1044,8 @@
     var o = {};
     HOSP_FIELDS.forEach(function (f) { o[f[0]] = String(d[f[0]] || "").trim(); });
     o.name = name;
+    if (!o.company) o.company = S.companies && S.companies[0] ? S.companies[0].id : "";
+    if (S.companies && S.companies.length && !S.companies.some(function (c) { return c.id === o.company; })) throw new Error("請選簽約開票公司");
     return o;
   }
   function addHospital(S, d) {
@@ -1217,7 +1219,12 @@
   }
 
   // ---------- 開票公司（spec v34：禾翔、和祥、晉昇） ----------
-  // Each product says which company invoices it; a 報刀 that mixes companies gets one 銷貨憑單 per company.
+  // The invoicing company follows the HOSPITAL's contract, never the item (the same 人工骨 may be
+  // invoiced by 禾翔 at one hospital and by 和祥 at another). One 報刀 therefore gets one 銷貨憑單.
+  function hospitalCompany(S, locId) {
+    var h = location(S, locId);
+    return (h && h.company) || (S.companies && S.companies[0] ? S.companies[0].id : "");
+  }
   function company(S, id) {
     var list = S.companies || [];
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
@@ -1258,9 +1265,6 @@
     out.safety = safety;
     out.vendor = String(d.vendor == null ? (p ? p.vendor || "" : "") : d.vendor).trim();
     out.unit = String(d.unit || (p && p.unit) || "PCS").trim();
-    var co = d.company || (p && p.company) || (S.companies && S.companies[0] ? S.companies[0].id : "");
-    if (S.companies && S.companies.length && !S.companies.some(function (c) { return c.id === co; })) throw new Error("請選開票公司");
-    out.company = co;
     return out;
   }
   function addProduct(S, d) {
@@ -1281,10 +1285,10 @@
       if (!p.group) throw new Error("骨板要填分類（例如 橈骨遠端掌側鎖定骨板）");
     }
     S.products.push(p);
-    log(S, "新增品項", sku + " " + p.name + "｜" + company(S, p.company).short);
+    log(S, "新增品項", sku + " " + p.name);
     return p;
   }
-  var PRODUCT_LABELS = { name: "品名規格", group: "分類", price: "單價", vendor: "原廠", safety: "安全庫存", unit: "單位", company: "開票公司" };
+  var PRODUCT_LABELS = { name: "品名規格", group: "分類", price: "單價", vendor: "原廠", safety: "安全庫存", unit: "單位" };
   function updateProduct(S, sku, d) {
     need(S, "settings_edit");
     var p = product(S, sku);
@@ -1297,7 +1301,7 @@
     var ch = [];
     Object.keys(next).forEach(function (k) {
       if (String(p[k] == null ? "" : p[k]) !== String(next[k])) {
-        ch.push(PRODUCT_LABELS[k] + " " + (k === "company" ? company(S, p[k]).short : p[k] == null ? "（空白）" : p[k]) + " → " + (k === "company" ? company(S, next[k]).short : next[k]));
+        ch.push(PRODUCT_LABELS[k] + " " + (p[k] == null ? "（空白）" : p[k]) + " → " + next[k]);
         p[k] = next[k];
       }
     });
@@ -1441,22 +1445,17 @@
     ret.lines = items.map(function (it) { return { sku: it.sku, lot: it.lot, qty: it.qty, exp: expOf[it.sku + " " + it.lot] || "", mfg: "", from: r.loc, price: 0, note: it.scrap ? "報廢" : "" }; });
     ret.status = "posted"; ret.checker = S.operator; ret.checkedAt = nowStr();
     var sold = items.filter(function (it) { return !it.scrap; });
-    var byCo = {}, coOrder = [], made = [];
-    sold.forEach(function (it) {
-      var p = product(S, it.sku), co = (p && p.company) || (S.companies && S.companies[0] ? S.companies[0].id : "");
-      if (!byCo[co]) { byCo[co] = []; coOrder.push(co); }
-      byCo[co].push(it);
-    });
-    coOrder.forEach(function (co) {
+    var made = [], co = hospitalCompany(S, r.hospital);
+    if (sold.length) {
       var c = partyCustomer(S, r.hospital);
       var x = { id: uid("S"), no: nextSalesNo(S, today), date: today, customer: c.id, company: co, currency: "NTD", taxMode: "incl", salesRep: r.rep || r.createdBy, dept: "業務部",
         note: "報刀耗用｜借出還回單 " + ret.no, status: "confirmed", maker: S.operator, reviewer: S.operator, invoice: "", createdAt: nowStr(), confirmedAt: nowStr(),
         ref: { kind: "report", id: r.id },
-        lines: byCo[co].map(function (it) { var p = product(S, it.sku); return { sku: it.sku, loc: r.loc, lot: it.lot, exp: expOf[it.sku + " " + it.lot] || "", qty: it.qty, price: p ? p.price : 0 }; }) };
+        lines: sold.map(function (it) { var p = product(S, it.sku); return { sku: it.sku, loc: r.loc, lot: it.lot, exp: expOf[it.sku + " " + it.lot] || "", qty: it.qty, price: p ? p.price : 0 }; }) };
       S.sales.unshift(x);
       postSalesJournal(S, x, today);
       made.push(x);
-    });
+    }
     var o = made[0] || null;
     // Replenishment: lend the same items back to the hospital from company stock. 骨釘 are refilled
     // through the screw box itself, so they are left out of the suggestion.
@@ -1690,14 +1689,15 @@
       companies: [
         { id: "HX", short: "禾翔", name: "禾翔醫藥生技有限公司", tel: "04-0000-0000", fax: "04-0000-0001", taxId: "00000000", addr: "台中市示範區範例路 1 號" },
         { id: "HS", short: "和祥", name: "和祥（全名待客戶提供）", tel: "", fax: "", taxId: "", addr: "" },
-        { id: "JS", short: "晉昇", name: "晉昇（全名待客戶提供）", tel: "", fax: "", taxId: "", addr: "" }
+        { id: "JS", short: "晉昇", name: "晉昇（全名待客戶提供）", tel: "", fax: "", taxId: "", addr: "" },
+        { id: "TW", short: "台微醫", name: "台微醫（全名待客戶提供）", tel: "", fax: "", taxId: "", addr: "" }
       ],
       products: [], categories: [], lots: [], moves: [], docs: [], changes: [], notifs: [], reports: [], sales: [], payments: [], journals: [], log: []
     };
     [["中榮", "臺中榮民總醫院"], ["員基", "員林基督教醫院"], ["鹿基", "鹿港基督教醫院"], ["彰基", "彰化基督教醫院"], ["803", "國軍臺中總醫院"], ["二基", "二林基督教醫院"]].forEach(function (n, i) {
-      S.locations.push({ id: "h" + i, name: n[0], fullName: n[1], code: "", addr: "", tel: "", contact: "", type: "hospital", active: true });
+      S.locations.push({ id: "h" + i, name: n[0], fullName: n[1], code: "", addr: "", tel: "", contact: "", type: "hospital", active: true, company: ["HX", "HS", "HX", "JS", "HX", "HS"][i] });
     });
-    S.locations.push({ id: "h6", name: "北榮", fullName: "臺北榮民總醫院", code: "", addr: "", tel: "", contact: "", type: "hospital", active: true });
+    S.locations.push({ id: "h6", name: "北榮", fullName: "臺北榮民總醫院", code: "", addr: "", tel: "", contact: "", type: "hospital", active: true, company: "HX" });
     S.locations.push({ id: "r0", name: "黃紹翔移動庫存", type: "rep" });
     applyGeoDefaults(S);
 
@@ -1756,13 +1756,12 @@
 
     S.categories.push({ id: "cBONE", name: "人工骨／骨水泥", fields: [{ key: "f1", label: "院內碼", type: "text" }] });
     [["AB-0500", "人工骨填充物 5cc（示範）", 6800, "M0000001"], ["BC-4020", "骨水泥 40g（示範）", 6000, "M0000002"]].forEach(function (x, i) {
-      S.products.push({ sku: x[0], name: x[1], price: x[2], group: "人工骨／骨水泥", kind: "custom", cat: "cBONE", attrs: { f1: x[3] }, company: "HS", vendor: "示範原廠（人工骨）", safety: 5, unit: "盒" });
+      S.products.push({ sku: x[0], name: x[1], price: x[2], group: "人工骨／骨水泥", kind: "custom", cat: "cBONE", attrs: { f1: x[3] }, vendor: "示範原廠（人工骨）", safety: 5, unit: "盒" });
       S.lots.push({ id: uid("L"), loc: "co", sku: x[0], lot: "AB-2607-" + (i + 1), exp: addDays(400 + i * 90), qty: 3 + i * 4 });
     });
     S.products.forEach(function (p) {
       p.active = true;
       if (!p.unit) p.unit = p.kind === "custom" ? "組" : "PCS";
-      if (!p.company) p.company = p.cat === "cPRP" ? "JS" : "HX";
       if (p.kind === "plate") { p.vendor = "示範原廠（骨材）"; p.safety = 4 + Math.floor(r() * 4); }
       else if (p.cat === "cPRP") { p.vendor = "示範生技"; p.safety = 6; }
     });
@@ -1930,6 +1929,7 @@
         if (S && !S.changes) S.changes = [];
         if (S && !S.notifs) S.notifs = [];
         if (S && !S.companies) S.companies = [];
+        if (S && S.companies.length && !S.companies.some(function (c) { return c.id === "TW"; })) S.companies.push({ id: "TW", short: "台微醫", name: "台微醫（全名待客戶提供）", tel: "", fax: "", taxId: "", addr: "" });
         if (S && !S.dealers) S.dealers = [];
         if (S && S.v === VERSION) return S;
       }
@@ -1962,7 +1962,7 @@
     hospitals: hospitals, hospitalUsage: hospitalUsage, addHospital: addHospital, updateHospital: updateHospital, setHospitalActive: setHospitalActive, deleteHospital: deleteHospital,
     requestHospital: requestHospital, mergeHospital: mergeHospital, dealer: dealer, addDealer: addDealer, updateDealer: updateDealer, setDealerActive: setDealerActive, dealerOf: dealerOf,
     DEMO_PASS: DEMO_PASS, userByLogin: userByLogin, saveUser: saveUser, setUserActive: setUserActive, resetPassword: resetPassword, login: login, roleCounts: roleCounts,
-    company: company, updateCompany: updateCompany, UNITS: UNITS, productUsage: productUsage, addProduct: addProduct, updateProduct: updateProduct,
+    company: company, hospitalCompany: hospitalCompany, updateCompany: updateCompany, UNITS: UNITS, productUsage: productUsage, addProduct: addProduct, updateProduct: updateProduct,
     setProductActive: setProductActive, deleteProduct: deleteProduct,
     ROLES: ROLES, OWNER: OWNER, ADMIN: ADMIN, isTop: isTop, CAPS: CAPS, SHIFTS: SHIFTS, PT_TBD: PT_TBD, FLAG_STATES: FLAG_STATES, ERROR_TYPES: ERROR_TYPES, MAIN_FIELDS: MAIN_FIELDS,
     TABLES: TABLES, isBV: isBV, capOf: capOf, methodOf: methodOf, holesOf: holesOf, fillLots: fillLots, setWhNote: setWhNote, nhiPending: nhiPending,

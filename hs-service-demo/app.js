@@ -24,7 +24,7 @@
   var RE = null;
   var masterView = "hosp";
   var repTable = "all", repQ = "", repFrom = "", repTo = "", repHosp = "", repFlag = "", repSrc = "";
-  var itemKind = "all", itemQ = "", itemCo = "", itemOff = false, PE = null;
+  var itemKind = "all", itemQ = "", itemOff = false, PE = null;
   var traceQ = "";
   var D = newDraft();
   var SD = newSales();
@@ -55,7 +55,7 @@
     { id: "todo", label: "待辦", title: "待辦", sub: "需要你動手的事，處理完就會從這裡消失。", show: function () { return canAct(); } },
     { id: "report", group: "report", label: "報刀", title: "報刀", sub: "跟刀後回報這台刀用了什麼。送出後內勤確認才扣庫；送出後再修改會列入異動待確認。", show: function () { return true; } },
     { id: "stock", group: "stock", label: "庫存", title: "庫存", sub: "先選範圍：公司的庫存可以立即調動，醫院寄庫要先調回公司。", show: function () { return L.can(S, "stock_view"); } },
-    { id: "items", group: "stock", label: "品項", title: "品項主檔", sub: "公司賣的每一個品項：新增、修改、停用。開票公司、原廠、單位、單價、安全庫存都在這裡設定。", show: function () { return L.can(S, "stock_view") || L.can(S, "settings_edit"); } },
+    { id: "items", group: "stock", label: "品項", title: "品項主檔", sub: "公司賣的每一個品項：新增、修改、停用。原廠、單位、單價、安全庫存都在這裡設定。開票公司看醫院，不在品項上。", show: function () { return L.can(S, "stock_view") || L.can(S, "settings_edit"); } },
     { id: "docs", group: "stock", label: "物流單據", title: "GDP 物流單據", sub: "進貨、借出（寄庫）、借出還回與每月訂單審核表。格式比照正航，報刀審核後自動產生。", show: function () { return L.can(S, "stock_view"); } },
     { id: "sales", group: "fin", label: "銷貨憑單", title: "銷貨憑單", sub: "對應正航的銷貨憑單：客戶、明細、稅額，覆核後出貨扣庫並自動產生傳票。", show: function () { return L.can(S, "sales_view"); } },
     { id: "acct", group: "fin", label: "會計", title: "會計", sub: "銷貨覆核後自動入帳：應收、收款、銷項發票、傳票與試算表。", show: function () { return L.can(S, "acct_view"); } },
@@ -1405,7 +1405,7 @@
     ["stock", "庫存與骨釘盒", "公司倉、醫院寄庫、業務移動庫存分開看，公司的可以立即調動。骨釘盒可自訂排列，像座位圖一樣一格一格看。有效期警示、位置地圖、最新異動帳。"],
     ["items", "品項主檔", "每個品項的產品編號、品名規格、開票公司（禾翔、和祥、晉昇）、原廠、單位、單價、安全庫存。可新增、修改、停用；用過的品項不能刪，只能停用，過去的單據不受影響。"],
     ["docs", "GDP 物流單據", "進貨憑單含收貨檢查與溫度；借出憑單（寄庫）出貨檢查後過帳；報刀確認自動開借出還回單，批號和報刀一致。每月 FR17-02 訂單審核表直接列印，不用再從正航匯出貼 Excel。低於安全庫存時提醒並產生訂購單。"],
-    ["sales", "銷貨憑單", "對應正航的銷貨憑單版面。報刀耗用自動產生，同一台刀用到不同開票公司的品項會拆成各公司一張；經銷商賣斷可手動開立。列印抬頭依開立公司。"],
+    ["sales", "銷貨憑單", "對應正航的銷貨憑單版面。報刀耗用自動產生，開票公司依醫院簽約的公司，一台刀一張；經銷商賣斷可手動開立。列印抬頭依開立公司。"],
     ["acct", "會計", "覆核出貨後自動產生傳票。應收帳款與帳齡、收款登記、銷項發票、試算表。"],
     ["stats", "數據統計", "報刀趨勢、每月銷貨額、各醫院與醫師排行、效期分布。每種資訊用最適合的圖或表。"],
     ["trace", "批號追溯", "輸入批號就看到它現在在哪、用在哪家醫院哪位醫師。每筆庫存異動都能點回來源單據。"],
@@ -1577,12 +1577,12 @@
         '<label class="field">地址<input name="addr"' + dis + '></label><label class="field">聯絡人<input name="contact"' + dis + '></label><label class="field">電話<input name="tel"' + dis + '></label>' +
         '<div class="field">&nbsp;<button class="btn btn-primary"' + dis + ">新增客戶</button></div></form>") +
       catCard +
-      card("COMPANIES", "開票公司", '<p class="muted" style="margin-bottom:12px">你們的規格書有三間開票公司：禾翔、和祥、晉昇。每個品項在「品項」頁指定由哪一間開立；同一張報刀用到不同公司的品項，會自動拆成各公司一張銷貨憑單，列印抬頭也跟著換。</p>' +
-        '<div class="table-wrap"><table class="table"><thead><tr><th>簡稱</th><th>公司全名</th><th>統一編號</th><th>電話</th><th>傳真</th><th class="num">品項數</th></tr></thead><tbody>' +
+      card("COMPANIES", "開票公司", '<p class="muted" style="margin-bottom:12px">開票公司有禾翔、台微醫、和祥、晉昇。開票公司看醫院跟哪一家簽約（在「基本資料 → 醫院」設定），不看品項；同一個品項在不同醫院可能由不同公司開立。報刀產生的銷貨憑單，列印抬頭依該醫院的簽約公司。</p>' +
+        '<div class="table-wrap"><table class="table"><thead><tr><th>簡稱</th><th>公司全名</th><th>統一編號</th><th>電話</th><th>傳真</th><th class="num">簽約醫院數</th></tr></thead><tbody>' +
         S.companies.map(function (c) {
           var inp = function (k, w) { return '<input class="cellinput" style="width:' + w + 'px" data-act="co-edit" data-id="' + esc(c.id) + '" data-k="' + k + '" value="' + esc(c[k] || "") + '"' + dis + ">"; };
-          return "<tr><td>" + inp("short", 80) + "</td><td>" + inp("name", 240) + "</td><td>" + inp("taxId", 110) + "</td><td>" + inp("tel", 130) + "</td><td>" + inp("fax", 130) + '</td><td class="num">' + S.products.filter(function (p) { return p.company === c.id; }).length + "</td></tr>";
-        }).join("") + "</tbody></table></div>" + '<p class="muted" style="margin-top:10px">和祥、晉昇的全名與統編是示範資料，請客戶提供。品項請到左側「品項」頁管理。</p>') +
+          return "<tr><td>" + inp("short", 80) + "</td><td>" + inp("name", 240) + "</td><td>" + inp("taxId", 110) + "</td><td>" + inp("tel", 130) + "</td><td>" + inp("fax", 130) + '</td><td class="num">' + L.hospitals(S, true).filter(function (h) { return L.hospitalCompany(S, h.id) === c.id; }).length + "</td></tr>";
+        }).join("") + "</tbody></table></div>" + '<p class="muted" style="margin-top:10px">台微醫、和祥、晉昇的全名與統編是示範資料，請客戶提供。</p>') +
       card("DEMO", "示範資料", '<p class="muted" style="margin-bottom:12px">資料只存在這台瀏覽器。操作紀錄畫面上沒有任何刪除或修改功能。</p><button class="btn btn-danger" data-act="reset-demo">重設為初始示範資料</button>');
   }
 
@@ -1900,7 +1900,7 @@
     else if (b === "stock-zero") { stockZero = t.checked; render(); }
     else if (b === "date") D.date = t.value;
     else if (b === "s-date") SD.date = t.value;
-    else if (b === "s-customer") { SD.customer = t.value; render(); }
+    else if (b === "s-customer") { SD.customer = t.value; var cu = L.customer(S, t.value); if (cu && cu.loc) SD.company = L.hospitalCompany(S, cu.loc); render(); }
     else if (b === "s-taxmode") { SD.taxMode = t.value; render(); }
     else if (b === "s-rep") SD.salesRep = t.value;
     else if (b === "sl-sku") {
@@ -2134,10 +2134,10 @@
     }).join("")) + '<p class="muted" style="margin-top:10px">申請後業務可以先用這個名稱報刀。內勤確認是新醫院就補資料建檔；如果其實是既有醫院（例如寫成別名），選「合併」，那些報刀會改到既有醫院並記在修改歷程。</p>') : "";
     var rows = done.map(function (h) {
       var u = L.hospitalUsage(S, h.id);
-      return '<tr class="click' + (h.active === false ? " row-off" : "") + '" data-act="hosp-edit" data-id="' + h.id + '"><td><b>' + esc(h.name) + "</b></td><td>" + esc(h.fullName || "—") + '</td><td class="code">' + esc(h.code || "—") + "</td><td>" + esc(h.tel || "—") + "</td><td>" + esc(h.contact || "—") + '</td><td class="num">' + u.stock + '</td><td class="num">' + u.reports + "</td><td>" + stateBadge(h.active !== false) + "</td></tr>";
+      return '<tr class="click' + (h.active === false ? " row-off" : "") + '" data-act="hosp-edit" data-id="' + h.id + '"><td><b>' + esc(h.name) + "</b></td><td>" + esc(h.fullName || "—") + '</td><td class="code">' + esc(h.code || "—") + "</td><td>" + esc(h.tel || "—") + "</td><td>" + esc(h.contact || "—") + "</td><td>" + esc(L.hospitalCompany(S, h.id) ? L.company(S, L.hospitalCompany(S, h.id)).short : "—") + '</td><td class="num">' + u.stock + '</td><td class="num">' + u.reports + "</td><td>" + stateBadge(h.active !== false) + "</td></tr>";
     }).join("");
     return pendCard + card("HOSPITALS", "醫院清單", '<p class="muted" style="margin:0 0 12px">報刀時醫院只能從這份清單選（可搜尋、可設常用），不能自己打字，避免同一間醫院出現好幾種寫法。清單裡沒有的醫院，業務在報刀表單按「找不到醫院？申請新增」。每間醫院同時是一個寄庫庫位。</p>' +
-      tbl(["簡稱（報刀顯示）", "全名", "院所代碼", "電話", "聯絡窗口", "寄庫庫存", "報刀數", "狀態"], rows) + '<p class="muted" style="margin-top:10px">點一列編輯。有寄庫庫存或報刀紀錄的醫院不能刪除，只能停用；停用後報刀選不到，過去的資料不受影響。</p>',
+      tbl(["簡稱（報刀顯示）", "全名", "院所代碼", "電話", "聯絡窗口", "簽約開票公司", "寄庫庫存", "報刀數", "狀態"], rows) + '<p class="muted" style="margin-top:10px">點一列編輯。有寄庫庫存或報刀紀錄的醫院不能刪除，只能停用；停用後報刀選不到，過去的資料不受影響。</p>',
       '<button class="btn btn-primary btn-sm" data-act="hosp-edit" data-id=""' + (edit ? "" : " disabled") + ">＋ 新增醫院</button>");
   }
   function openHospital(id) {
@@ -2146,7 +2146,8 @@
       h = id ? L.location(S, id) : null;
       var f = function (k, label, ph) { return '<label class="field">' + label + '<input name="' + k + '" value="' + esc(h ? h[k] || "" : "") + '" placeholder="' + (ph || "") + '"></label>'; };
       return '<form data-form="hosp" data-id="' + esc(id || "") + '"><div class="grid">' + f("name", "簡稱（報刀顯示）", "例如 中榮") + f("fullName", "全名", "例如 臺中榮民總醫院") + f("code", "院所代碼", "健保醫事機構代碼") +
-        f("tel", "電話") + f("contact", "聯絡窗口", "例如 開刀房 王小姐") + '<label class="field wide">地址<input name="addr" value="' + esc(h ? h.addr || "" : "") + '"></label></div>' +
+        f("tel", "電話") + f("contact", "聯絡窗口", "例如 開刀房 王小姐") + '<label class="field">簽約開票公司<select name="company">' + options(S.companies.map(function (c) { return { v: c.id, t: c.short }; }), h && h.company ? h.company : S.companies[0].id) + '</select></label><label class="field wide">地址<input name="addr" value="' + esc(h ? h.addr || "" : "") + '"></label></div>' +
+        '<p class="muted" style="margin-top:8px">這家醫院跟哪家公司簽約，報刀產生的銷貨憑單就由哪家開立（開票公司看醫院，和品項無關）。</p>' +
         (h ? '<p class="muted" style="margin-top:8px">寄庫庫存 ' + L.hospitalUsage(S, h.id).stock + "、報刀 " + L.hospitalUsage(S, h.id).reports + " 張。" + (h.pending ? "由 " + esc(h.requestedBy) + " 申請；儲存即完成建檔。" : "") + "</p>" : "") +
         '<div class="row" style="margin-top:14px">' + (h && !h.pending ? '<button type="button" class="btn btn-sm" data-act="hosp-toggle" data-id="' + h.id + '">' + (h.active === false ? "重新啟用" : "停用") + '</button><button type="button" class="btn btn-sm btn-danger" data-act="hosp-del" data-id="' + h.id + '">刪除</button>' : "") +
         '<span style="flex:1"></span><button type="button" class="btn" data-close>取消</button><button class="btn btn-primary">' + (h && h.pending ? "完成建檔" : "儲存") + "</button></div></form>";
@@ -2266,7 +2267,7 @@
     e.preventDefault();
     var el = e.target.elements, val = function (k) { return el[k] ? el[k].value : ""; }, id = e.target.getAttribute("data-id");
     if (f === "hosp") {
-      var d = { name: val("name"), fullName: val("fullName"), code: val("code"), tel: val("tel"), contact: val("contact"), addr: val("addr") };
+      var d = { name: val("name"), fullName: val("fullName"), code: val("code"), tel: val("tel"), contact: val("contact"), addr: val("addr"), company: val("company") };
       if (run(function () { return id ? L.updateHospital(S, id, d) : L.addHospital(S, d); }, id ? "已儲存醫院資料" : "已新增醫院")) closeDialog();
     } else if (f === "dealer") {
       var dd = { name: val("name"), fullName: val("fullName"), taxId: val("taxId"), contact: val("contact"), tel: val("tel"), term: val("term"), addr: val("addr") };
@@ -2292,7 +2293,6 @@
   function itemMatches(p) {
     if (itemKind === "plate" || itemKind === "screw") { if (p.kind !== itemKind) return false; }
     else if (itemKind.indexOf("cat:") === 0 && p.cat !== itemKind.slice(4)) return false;
-    if (itemCo && p.company !== itemCo) return false;
     if (!itemOff && p.active === false) return false;
     var q = itemQ.trim().toLowerCase();
     return !q || (p.sku + " " + p.name + " " + (p.group || "") + " " + (p.vendor || "")).toLowerCase().indexOf(q) >= 0;
@@ -2304,13 +2304,13 @@
       var all = 0, co = L.companyQty(S, p.sku);
       S.lots.forEach(function (l) { if (l.sku === p.sku) all += l.qty; });
       var low = typeof p.safety === "number" && p.safety > 0 && co < p.safety, off = p.active === false;
-      return '<tr class="click' + (off ? " row-off" : "") + '" data-act="item-edit" data-sku="' + esc(p.sku) + '"><td class="code">' + esc(p.sku) + "</td><td><span class=\"cellstack\">" + esc(p.name) + "<small>" + esc(p.group || "") + "</small></span></td><td>" + esc(L.kindName(S, p)) + "</td><td>" + esc(L.company(S, p.company).short) + "</td><td>" + esc(p.vendor || "—") + "</td><td>" + esc(p.unit || "") + "</td>" +
+      return '<tr class="click' + (off ? " row-off" : "") + '" data-act="item-edit" data-sku="' + esc(p.sku) + '"><td class="code">' + esc(p.sku) + "</td><td><span class=\"cellstack\">" + esc(p.name) + "<small>" + esc(p.group || "") + "</small></span></td><td>" + esc(L.kindName(S, p)) + "</td><td>" + esc(p.vendor || "—") + "</td><td>" + esc(p.unit || "") + "</td>" +
         (priceOn ? '<td class="num">' + num(p.price) + "</td>" : "") + '<td class="num">' + (p.safety || 0) + '</td><td class="num"><b class="' + (low ? "mv-down" : "") + '">' + co + '</b><small class="cellnote">全部 ' + all + "</small></td>" +
         "<td>" + (off ? '<span class="badge expired">停用</span>' : '<span class="badge approved">啟用</span>') + "</td></tr>";
     }).join("");
     return '<p class="muted" style="margin:0 0 10px">共 ' + list.length + " 個品項" + (list.length > 200 ? "，顯示前 200 個，請用搜尋縮小範圍" : "") + "。點一列編輯、停用或刪除；公司倉低於安全庫存的數字以紅字標示。</p>" +
-      '<div class="table-wrap"><table class="table items"><thead><tr><th>產品編號</th><th>品名規格／分類</th><th>產品別</th><th>開票公司</th><th>原廠</th><th>單位</th>' + (priceOn ? '<th class="num">單價</th>' : "") +
-      '<th class="num">安全庫存</th><th class="num">公司倉</th><th>狀態</th></tr></thead><tbody>' + (rows || '<tr><td colspan="10" class="empty">沒有符合的品項</td></tr>') + "</tbody></table></div>";
+      '<div class="table-wrap"><table class="table items"><thead><tr><th>產品編號</th><th>品名規格／分類</th><th>產品別</th><th>原廠</th><th>單位</th>' + (priceOn ? '<th class="num">單價</th>' : "") +
+      '<th class="num">安全庫存</th><th class="num">公司倉</th><th>狀態</th></tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="empty">沒有符合的品項</td></tr>') + "</tbody></table></div>";
   }
   function renderItems() {
     var edit = can("settings_edit");
@@ -2320,7 +2320,6 @@
     }).join("") + "</div>";
     var tools = '<div class="row" style="margin:12px 0">' +
       '<label class="field" style="flex:1;min-width:200px">搜尋<input id="itemSearch" value="' + esc(itemQ) + '" placeholder="產品編號、品名、分類、原廠" autocomplete="off"></label>' +
-      '<label class="field" style="min-width:140px">開票公司<select data-bind="item-co">' + options([{ v: "", t: "全部" }].concat(S.companies.map(function (c) { return { v: c.id, t: c.short }; })), itemCo) + "</select></label>" +
       '<label class="chk" style="align-self:flex-end;margin-bottom:10px"><input type="checkbox" data-bind="item-off"' + (itemOff ? " checked" : "") + "> 顯示停用</label></div>";
     var btns = '<div class="row"><button class="btn btn-primary btn-sm" data-act="item-new"' + (edit ? "" : " disabled") + ">＋ 新增品項</button>" +
       '<button class="btn btn-sm" data-act="cat-new"' + (edit ? "" : " disabled") + ">＋ 新增產品別</button></div>";
@@ -2330,8 +2329,8 @@
   function openItem(sku) {
     var p = sku ? L.product(S, sku) : null;
     var firstCat = (S.categories || [])[0];
-    PE = p ? { sku: p.sku, kind: p.kind === "custom" ? "cat:" + p.cat : p.kind, name: p.name, group: p.group || "", company: p.company, vendor: p.vendor || "", unit: p.unit || "PCS", price: p.price, safety: p.safety || 0, attrs: JSON.parse(JSON.stringify(p.attrs || {})), isNew: false }
-      : { sku: "", kind: itemKind.indexOf("cat:") === 0 ? itemKind : "plate", name: "", group: "", company: S.companies[0].id, vendor: "", unit: "PCS", price: 0, safety: 0, attrs: {}, isNew: true };
+    PE = p ? { sku: p.sku, kind: p.kind === "custom" ? "cat:" + p.cat : p.kind, name: p.name, group: p.group || "", vendor: p.vendor || "", unit: p.unit || "PCS", price: p.price, safety: p.safety || 0, attrs: JSON.parse(JSON.stringify(p.attrs || {})), isNew: false }
+      : { sku: "", kind: itemKind.indexOf("cat:") === 0 ? itemKind : "plate", name: "", group: "", vendor: "", unit: "PCS", price: 0, safety: 0, attrs: {}, isNew: true };
     if (PE.isNew && PE.kind === "screw") PE.kind = firstCat ? "cat:" + firstCat.id : "plate";
     openDialog(p ? "編輯品項 " + p.sku : "新增品項", itemFormHtml, true);
   }
@@ -2348,7 +2347,6 @@
       '<label class="field">產品編號<input data-bind="pe-sku" value="' + esc(PE.sku) + '"' + (PE.isNew ? "" : " readonly") + ' placeholder="例如 4R301046"></label>' +
       '<label class="field wide">品名規格<input data-bind="pe-name" value="' + esc(PE.name) + '"></label>' +
       (PE.kind === "plate" ? '<label class="field">分類<input data-bind="pe-group" list="peGroups" value="' + esc(PE.group) + '"><datalist id="peGroups">' + Object.keys(groups).map(function (g) { return '<option value="' + esc(g) + '">'; }).join("") + "</datalist></label>" : "") +
-      '<label class="field">開票公司<select data-bind="pe-company">' + options(S.companies.map(function (c) { return { v: c.id, t: c.short }; }), PE.company) + "</select></label>" +
       '<label class="field">原廠<input data-bind="pe-vendor" list="peVendors" value="' + esc(PE.vendor) + '"><datalist id="peVendors">' + Object.keys(vendors).map(function (v) { return '<option value="' + esc(v) + '">'; }).join("") + "</datalist></label>" +
       '<label class="field">單位<select data-bind="pe-unit">' + options(L.UNITS.concat(L.UNITS.indexOf(PE.unit) < 0 ? [PE.unit] : []).map(function (u) { return { v: u, t: u }; }), PE.unit) + "</select></label>" +
       (priceOn ? '<label class="field">單價<input type="number" min="0" step="1" data-bind="pe-price" value="' + esc(PE.price) + '"></label>' : "") +
@@ -2385,8 +2383,7 @@
   });
   document.addEventListener("change", function (e) {
     var t = e.target, b = t.getAttribute && t.getAttribute("data-bind");
-    if (b === "item-co") { itemCo = t.value; render(); }
-    else if (b === "s-company") SD.company = t.value;
+    if (b === "s-company") SD.company = t.value;
     else if (b === "item-off") { itemOff = t.checked; render(); }
     else if (b === "pe-kind" && PE) { PE.kind = t.value; PE.attrs = {}; refreshDlg(); }
     else if (t.getAttribute && t.getAttribute("data-act") === "co-edit") {
@@ -2398,7 +2395,7 @@
   document.addEventListener("submit", function (e) {
     if (!(e.target.getAttribute && e.target.getAttribute("data-form") === "item")) return;
     e.preventDefault();
-    var d = { name: PE.name, company: PE.company, vendor: PE.vendor, unit: PE.unit, safety: PE.safety, attrs: PE.attrs };
+    var d = { name: PE.name, vendor: PE.vendor, unit: PE.unit, safety: PE.safety, attrs: PE.attrs };
     if (can("view_price")) d.price = PE.price;
     if (PE.kind === "plate") d.group = PE.group;
     var isNew = PE.isNew;
