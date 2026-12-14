@@ -1,25 +1,25 @@
-"""Build the seven silent comparison clips from Wang's original MP4.
+"""Build the seven silent coach clips using each original MP4.
 Run with Python, Playwright Chromium and imageio-ffmpeg installed."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import base64, subprocess, imageio_ffmpeg, sys
 here=Path(__file__).resolve().parent
 game=here.parent/'bingo'
-out=game/'wang'
+out=game/'effects'
 out.mkdir(exist_ok=True)
 ff=[imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-y']
 with sync_playwright() as pw:
     browser=pw.chromium.launch()
     page=browser.new_page()
     page.set_content('<video muted playsinline></video><canvas width=768 height=448></canvas>')
-    page.add_script_tag(path=str(here/'wang-fx.js'))
-    page.evaluate("""src=>{
-      window.movie=document.querySelector('video');
-      window.ctx=document.querySelector('canvas').getContext('2d',{willReadFrequently:true});
-      movie.src='data:video/mp4;base64,'+src;
-    }""",base64.b64encode((game/'clips/1.mp4').read_bytes()).decode())
-    page.wait_for_function('movie.readyState>=2')
+    page.add_script_tag(path=str(here/'coach-fx.js'))
     for i in map(int,sys.argv[1:] or range(1,8)):
+        page.evaluate("""src=>{
+          window.movie=document.querySelector('video');
+          window.ctx=document.querySelector('canvas').getContext('2d',{willReadFrequently:true});
+          movie.src='data:video/mp4;base64,'+src;
+        }""",base64.b64encode((game/f'clips/{i}.mp4').read_bytes()).decode())
+        page.wait_for_function('movie.readyState>=2')
         print('render',i,flush=True)
         process=subprocess.Popen(ff+['-f','image2pipe','-framerate','24','-vcodec','mjpeg','-i','-','-an','-pix_fmt','yuv420p','-c:v','libx264','-crf','17','-movflags','+faststart',str(out/f'{i}.mp4')],stdin=subprocess.PIPE)
         for f in range(36):

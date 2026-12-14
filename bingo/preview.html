@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>羽你 BINGO｜王教練特效試播</title>
+<title>羽你 BINGO｜七位教練特效試播</title>
 <style>
 * {box-sizing:border-box}
 body {margin:0;min-height:100svh;display:grid;place-items:center;background:#080d20;color:white;font-family:"Microsoft JhengHei",sans-serif}
@@ -20,19 +20,19 @@ a {color:#b7d9ff}
 @media (max-width:620px) {nav {grid-template-columns:repeat(4,1fr)}}
 </style>
 <main>
-<header><h1>王教練　特效試播</h1><button id="all">連播七版</button></header>
-<video controls muted disablepictureinpicture playsinline preload="auto" src="wang/all.mp4"></video>
+<header><h1>羽你 BINGO　教練試播</h1><button id="all">連播七位</button></header>
+<video controls muted disablepictureinpicture playsinline preload="auto" src="effects/all.mp4"></video>
 <nav></nav>
-<footer><a id="file" href="wang/all.mp4">開啟合輯 MP4</a><a href="./">進入遊戲 →</a></footer>
+<footer><a id="file" href="effects/all.mp4">開啟合輯 MP4</a><a href="./">進入遊戲 →</a></footer>
 </main>
 <script src="coaches.js"></script>
 <script>
 const video = document.querySelector("video");
 const file = document.getElementById("file");
 const all = document.getElementById("all");
-const buttons = WANG_FX.map((coach,i)=>{
+const buttons = COACHES.map((coach,i)=>{
   const button = document.createElement("button");
-  button.textContent = (i+1)+" "+coach.label;
+  button.textContent = (i+1)+" "+coach.name+"教練";
   button.style.setProperty("--tone",coach.color);
   button.onclick = ()=>show(i);
   document.querySelector("nav").append(button);
@@ -41,8 +41,8 @@ const buttons = WANG_FX.map((coach,i)=>{
 let current = -1;
 function show(i) {
   current = i;
-  file.href = "wang/"+(i<0?"all":i+1)+".mp4";
-  file.textContent = "開啟"+(i<0?"合輯":WANG_FX[i].label)+" MP4";
+  file.href = "effects/"+(i<0?"all":i+1)+".mp4";
+  file.textContent = "開啟"+(i<0?"合輯":COACHES[i].name+"教練")+" MP4";
   if(video.src!==file.href) video.src=file.href;
   video.currentTime=0;
   video.loop=false;

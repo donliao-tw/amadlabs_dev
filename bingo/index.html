@@ -618,10 +618,10 @@ function draw(who) {
   var pool = [];
   for (var n = 1; n <= 25; n++) if (S.draws.indexOf(n) < 0) pool.push(n);
   var picked = pool[randomInt(pool.length)];
-  var coach = typeof who === "number" ? who : randomInt(SHOT_SLOTS.length);   // 沒指定就隨機派一位
+  var coach = typeof who === "number" ? who : randomInt(COACHES.length);   // 沒指定就隨機派一位
   rolling = true;
   S.draws.push(picked);      // 先存檔，動畫中重新整理也不會重抽
-  S.by.push(SHOT_SLOTS[coach].coachIndex);
+  S.by.push(coach);
   save();
   var ball = $("ball");
   ball.className = "ball num rolling";
@@ -748,10 +748,10 @@ function fit() {
 }
 addEventListener("resize", fit);
 
-$("coachButtons").innerHTML = SHOT_SLOTS.map(function (c, i) {
-  return "<button class='coach' data-act='coach' data-i='" + i + "' style='--c:" + c.color + "'><small>" + (i + 1) + "</small>" + c.name + "・" + c.label + "</button>";
+$("coachButtons").innerHTML = COACHES.map(function (c, i) {
+  return "<button class='coach' data-act='coach' data-i='" + i + "' style='--c:" + c.color + "'><small>" + (i + 1) + "</small>" + c.name + "</button>";
 }).join("");
-var court = createCourt($("court"), $("actors"), SHOT_SLOTS);
+var court = createCourt($("court"), $("actors"), COACHES);
 $("board").hidden = !!court;
 
 fit();

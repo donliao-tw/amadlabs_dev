@@ -392,7 +392,7 @@ function createCourt(host, actorHost, coaches) {
   var players = coaches.map(function (coach) {
     var root = new THREE.Group(), yaw = new THREE.Group();
     root.add(yaw);
-    var data = window.COACH_MODELS && window.buildCoachModel && COACH_MODELS[coach.name];
+    var data = window.COACH_MODELS && window.buildCoachModel && (COACH_MODELS[coach.name] || COACH_MODELS["王"]); // 缺少模型時只借用王教練的 3D 動作
     var art = window.COACH_ART && COACH_ART[coach.name], legs = [], arm, top = 2.45, model = null;
     if (data) {                                // 3D 模型：轉身、跳殺用模型自帶的動畫
       var m = buildCoachModel(data);
@@ -506,6 +506,7 @@ function createCourt(host, actorHost, coaches) {
   var quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // 各段長度 (ms)：跳進場、拋球蓄力、擊球定格、殺球飛行、停留、跳回去
   var IN = quick ? 150 : 750, LOAD = quick ? 250 : 1250, FREEZE = quick ? 300 : 1500, FLY = quick ? 250 : 380, HOLD = 450, OUT = quick ? 150 : 700;
+  var CUT_IN = quick ? 0 : 1500; // 立繪與球場擊球定格分開計時
   var FAST = 4;                               // 擊球後的動作用 4 倍速播
 
   /* 擊氣特效：定格時在拍頭上爆開（教練層，單位像素） */
@@ -607,7 +608,10 @@ function createCourt(host, actorHost, coaches) {
     });
 
     if (shot) {
-      var p = players[shot.coach], e = t - shot.start;
+      var p = players[shot.coach], elapsed = t - shot.start;
+      // 立繪期間停在碰球那一幀，切回球場才開始原本的 FREEZE。
+      var inCutIn = elapsed >= IN + LOAD && elapsed < IN + LOAD + CUT_IN;
+      var e = elapsed < IN + LOAD ? elapsed : Math.max(IN + LOAD, elapsed - CUT_IN);
       p.tag.visible = true;
       if (e < IN) {
         leap(p, shot.from, spot(), e / IN, 190);
@@ -625,7 +629,7 @@ function createCourt(host, actorHost, coaches) {
         place(p, spot(), p.model ? 0 : 0.95);
         pose(p, 0, 2.8, 0.35, SMASH.hit);
         showHandShuttle(shot.headPx, 0, 2);
-        showFx((e - IN - LOAD) / FREEZE, shot.headPx);
+        showFx(inCutIn ? -1 : (e - IN - LOAD) / FREEZE, shot.headPx);
       } else if (e < IN + LOAD + FREEZE + FLY) {
         showFx(-1);
         handShuttle.visible = false;
@@ -692,8 +696,8 @@ function createCourt(host, actorHost, coaches) {
       landedOn = null;
       beam.visible = false; beamFrom = null;
       shot = { coach: coachIndex, number: number, done: done, hit: hit, to: to, headPx: headPx, from: slot(coachIndex), start: performance.now() };
-      playCutIn(coachIndex, IN + LOAD, FREEZE);
-      shot.backup = setTimeout(finish, IN + LOAD + FREEZE + FLY + 1500);   // 分頁在背景時動畫會暫停，仍要能結束
+      if (CUT_IN) playCutIn(coachIndex, IN + LOAD, CUT_IN);
+      shot.backup = setTimeout(finish, IN + LOAD + CUT_IN + FREEZE + FLY + 1500);   // 分頁在背景時動畫會暫停，仍要能結束
     }
   };
 }

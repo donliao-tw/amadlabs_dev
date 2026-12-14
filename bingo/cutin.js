@@ -8,7 +8,7 @@ function playCutIn(index, delay, duration) {
   video.muted = true;
   video.playsInline = true;
   video.preload = "auto";
-  video.src = "wang/" + (index + 1) + ".mp4";
+  video.src = "effects/" + (index + 1) + ".mp4";
   video.onplaying = () => video.classList.add("playing");
   layer.replaceChildren(video);
   const start = () => {
