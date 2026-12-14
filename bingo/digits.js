@@ -82,7 +82,8 @@ function numberActor(scene,number,digits,actorHeight){
   return {
     move(x,y,s,t,after,dir,appear,legs,dash){
       const dizzy=after>=0, spin=(t-1150)*.024;
-      root.position.set(x,actorHeight()-y,375);
+      // Keep the entire runner behind the coaches, rackets and aura (-200).
+      root.position.set(x,actorHeight()-y,-340);
       root.scale.setScalar(s);
       root.rotation.z=dizzy?-.34*Math.sin(after*.012):-dir*.13*dash;
       body.rotation.y=dizzy ? .45*Math.sin(after*.009):dir*.26*dash;
