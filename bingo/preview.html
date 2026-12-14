@@ -2,16 +2,17 @@
 <html lang="zh-Hant">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>羽你 BINGO｜教練殺球動畫</title>
+<title>羽你 BINGO｜王教練特效試播</title>
 <style>
 * {box-sizing:border-box}
 body {margin:0;min-height:100svh;display:grid;place-items:center;background:#080d20;color:white;font-family:"Microsoft JhengHei",sans-serif}
 main {width:min(100%,960px,125svh);padding:18px 12px}
 header,footer {display:flex;align-items:center;justify-content:space-between;gap:10px}
 h1 {font-size:clamp(16px,3vw,25px);color:#ffdf54;margin:0}
-video {display:block;width:100%;aspect-ratio:16/9;background:black;margin:15px 0;border-radius:10px}
+video {display:block;width:100%;aspect-ratio:12/7;background:black;margin:15px 0;border-radius:10px}
 nav {display:grid;grid-template-columns:repeat(7,1fr);gap:7px}
 button {color:white;font:inherit;font-size:15px;font-weight:700;cursor:pointer;background:#151e39;border:1px solid #7887aa;padding:13px 4px;border-radius:8px}
+nav button {border-top:4px solid var(--tone)}
 header button {padding:10px 14px}
 button:hover,button[aria-pressed=true] {color:#080d25;background:#ffdf54;border-color:#ffdf54}
 footer {margin-top:18px;font-size:14px}
@@ -19,19 +20,20 @@ a {color:#b7d9ff}
 @media (max-width:620px) {nav {grid-template-columns:repeat(4,1fr)}}
 </style>
 <main>
-<header><h1>羽你 BINGO　殺球動畫</h1><button id="all">連播七位</button></header>
-<video controls muted playsinline preload="auto" src="clips/all.mp4?v=motion2"></video>
+<header><h1>王教練　特效試播</h1><button id="all">連播七版</button></header>
+<video controls muted disablepictureinpicture playsinline preload="auto" src="wang/all.mp4"></video>
 <nav></nav>
-<footer><a id="file" href="clips/all.mp4?v=motion2">開啟合輯 MP4</a><a href="./">進入遊戲 →</a></footer>
+<footer><a id="file" href="wang/all.mp4">開啟合輯 MP4</a><a href="./">進入遊戲 →</a></footer>
 </main>
 <script src="coaches.js"></script>
 <script>
 const video = document.querySelector("video");
 const file = document.getElementById("file");
 const all = document.getElementById("all");
-const buttons = COACHES.map((coach,i)=>{
+const buttons = WANG_FX.map((coach,i)=>{
   const button = document.createElement("button");
-  button.textContent = coach.name+"教練";
+  button.textContent = (i+1)+" "+coach.label;
+  button.style.setProperty("--tone",coach.color);
   button.onclick = ()=>show(i);
   document.querySelector("nav").append(button);
   return button;
@@ -39,8 +41,8 @@ const buttons = COACHES.map((coach,i)=>{
 let current = -1;
 function show(i) {
   current = i;
-  file.href = "clips/"+(i<0?"all":i+1)+".mp4?v=motion2";
-  file.textContent = "開啟"+(i<0?"合輯":COACHES[i].name+"教練")+" MP4";
+  file.href = "wang/"+(i<0?"all":i+1)+".mp4";
+  file.textContent = "開啟"+(i<0?"合輯":WANG_FX[i].label)+" MP4";
   if(video.src!==file.href) video.src=file.href;
   video.currentTime=0;
   video.loop=false;
@@ -48,6 +50,12 @@ function show(i) {
   all.setAttribute("aria-pressed",i<0);
   buttons.forEach((b,n)=>b.setAttribute("aria-pressed",n===i));
 }
+video.ontimeupdate=()=>{
+  if(current===-1){
+    const playing=Math.min(6,Math.floor(video.currentTime/1.5));
+    buttons.forEach((b,i)=>b.setAttribute("aria-pressed",i===playing));
+  }
+};
 all.onclick=()=>show(-1);
 addEventListener("keydown",e=>{
   if (e.code==="Space" && e.target!==video) {e.preventDefault();show(current)}
