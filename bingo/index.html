@@ -73,9 +73,10 @@ h1.title { font-size: 48px; color: var(--ink); letter-spacing: 4px; display: fle
 
 .court { position: absolute; left: 388px; top: 106px; width: 832px; height: 494px; overflow: hidden; }
 .court canvas { display: block; }
-.board { width: 100%; height: 100%; padding: 24px; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 12px; }
-.cell { border-radius: 16px; display: grid; place-items: center; font-size: 46px; background: #fff; border: 3px solid var(--ink-soft); color: var(--muted); }
-.cell.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.board { width: 100%; height: 100%; padding: 20px; background:#103a41; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 12px; }
+.cell { border-radius: 16px; display: grid; place-items: center; font-size: 50px; font-weight: 900; background: linear-gradient(white,#e4f1ef); box-shadow: inset 0 -5px #8cb5b3; color: #123f42; }
+.cell.on { position: relative; background: linear-gradient(#218171,#125849); box-shadow: inset 0 -5px #0d4039; color: #fff; }
+.cell.on::after { content: "✓"; position: absolute; top: 3px; right: 10px; font-size: 24px; color: #9effca; }
 .cell.last { background: var(--pop); border-color: var(--pop); color: #fff; box-shadow: 0 0 0 6px var(--sun); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.07); } }
 
@@ -753,6 +754,7 @@ $("coachButtons").innerHTML = COACHES.map(function (c, i) {
 }).join("");
 var court = createCourt($("court"), $("actors"), COACHES);
 $("board").hidden = !!court;
+$("cutin").classList.toggle("flat", !court);
 
 fit();
 initSetup();
