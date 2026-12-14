@@ -260,6 +260,7 @@ table.log input { width: 90px; font-size: 22px; }
 <script src="coach-models.js"></script>
 <script src="model3d.js"></script>
 <script src="cutin.js"></script>
+<script src="aura.js"></script>
 <script src="court3d.js"></script>
 <script>
 "use strict";
@@ -754,7 +755,6 @@ $("coachButtons").innerHTML = COACHES.map(function (c, i) {
 }).join("");
 var court = createCourt($("court"), $("actors"), COACHES);
 $("board").hidden = !!court;
-$("cutin").classList.toggle("flat", !court);
 
 fit();
 initSetup();

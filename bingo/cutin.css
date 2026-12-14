@@ -1,17 +1,29 @@
-﻿/* 留出中央的拍頭、球員及號碼板。影片只在左側面板上方浮出。 */
+﻿/* 固定 1600 × 900 舞台的中央橫幅。筆觸遮罩每次登場重新產生。 */
 #cutin {
-  position:absolute; left:18px; top:165px; width:514px; height:300px;
-  z-index:2; pointer-events:none;
-  filter:drop-shadow(0 12px 13px #01252155);
+  position:absolute; left:0; top:226px; width:100%; height:448px;
+  z-index:2; pointer-events:none; transform:rotate(-3.5deg);
+  filter:drop-shadow(0 10px 8px #1210294d);
 }
-#cutin.flat {left:20px;top:195px;width:352px;height:205px}
+#cutin .strip {
+  position:absolute; inset:0; opacity:0; overflow:hidden;
+  -webkit-mask-image:var(--brush); mask-image:var(--brush);
+  background:radial-gradient(ellipse at center, var(--hot) 18%,var(--tone) 48%,#0c1021 86%);
+}
+#cutin .strip.playing {animation:ink-in .13s ease-out both}
+#cutin .strip::before {
+  content:""; position:absolute; inset:0;
+  background:radial-gradient(#090c22a8 1.4px, transparent 1.8px) 0 0 / 6px 6px;
+}
 #cutin video {
-  display:block; width:100%; height:100%; object-fit:cover; opacity:0;
-  background:#102b36; border:6px solid #fffaf0; border-radius:24px;
-  box-shadow:0 0 0 4px #133e37; transform:rotate(-3deg);
+  position:absolute; width:904px; height:528px; top:-40px; left:348px;
+  object-fit:cover; transform:rotate(3.5deg);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);
 }
-#cutin .playing {opacity:1; animation:coach-in .16s ease-out both}
-@keyframes coach-in {
-  from {transform:translateX(-80px) rotate(-6deg) scale(.88); opacity:0}
-  to {transform:rotate(-3deg); opacity:1}
+#cutin canvas {position:absolute; inset:0; width:100%; height:100%}
+#cutin .playing canvas {animation:speed-lines .34s linear infinite alternate}
+@keyframes ink-in {
+  from {clip-path:polygon(0 0,22% 0,0 100%,0 100%)}
+  to {opacity:1;clip-path:polygon(0 0,122% 0,100% 100%,0 100%)}
 }
+@keyframes speed-lines {to {transform:scale(1.095,1.06)}}

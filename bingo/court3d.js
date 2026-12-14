@@ -257,7 +257,7 @@ function createCourt(host, actorHost, coaches) {
     鄭: [0xe72575, 0xffabda, 4, 0.9, 1.03, 0.045]
   };
   var flow, steps = 56;
-  // 柔光邊緣包住亮芯，兩個場景使用同一張透明貼圖。
+  // 羽球拖尾的柔光邊緣包住亮芯。
   var wisp = canvasTexture(128, 8, function (g) {
     var gradient = g.createLinearGradient(0, 0, 128, 0);
     [0, 0.1, 0.3, 0.7, 0.95, 1, 0.75, 0.4, 0.18, 0.05, 0].forEach(function (a, i) {
@@ -294,7 +294,7 @@ function createCourt(host, actorHost, coaches) {
   var trail = ribbonGroup(scene);
   var trailAxis = new THREE.Vector3(0, 1, 0);
   var trailStart = new THREE.Vector3(), trailEnd = new THREE.Vector3();
-  function paintFlow(group, time, opacity, isTail) {
+  function paintFlow(group, time, opacity) {
     group.visible = !quick && opacity > 0;
     if (!group.visible) return;
     var phase = time * 0.005 * flow[3];
@@ -305,22 +305,12 @@ function createCourt(host, actorHost, coaches) {
       mesh.material.color.setHex(i === 2 ? 0xffffff : flow[i % 2]);
       mesh.material.opacity = opacity * (i === 0 ? 0.84 : 0.92);
       for (var j = 0; j <= steps; j++) {
-        var u = j / steps, a = phase + i * 6.283 / flow[2] + u * flow[4] * (isTail ? 4 : 6.6);
+        var u = j / steps, a = phase + i * 6.283 / flow[2] + u * flow[4] * 4;
         var ripple = flow[5] * Math.sin(u * 27 - phase * 2 + i);
-        var x, y, z, dx, dy, dz;
-        if (isTail) {
-          var radius = (0.065 + 0.20 * u + ripple) * (1 - u);
-          var width = (i === 0 ? 0.52 : 0.35) * (1 - u);
-          x = radius * Math.cos(a); y = u; z = radius * Math.sin(a);
-          dx = width * Math.cos(a); dz = width * Math.sin(a); dy = 0;
-        } else {
-          var r = 0.62 + 0.26 * Math.sin(u * Math.PI) + ripple;
-          x = Math.cos(a) * r; z = Math.sin(a) * r;
-          y = 0.04 + u * 2.45 + 0.12 * Math.cos(a * 2);
-          var taper = Math.pow(Math.sin(u * Math.PI), 1.25);
-          dy = taper * (i === 0 ? 0.17 : i === 2 ? 0.066 : 0.124);
-          dx = Math.cos(a) * dy * 0.42; dz = Math.sin(a) * dy * 0.42;
-        }
+        var radius = (0.065 + 0.20 * u + ripple) * (1 - u);
+        var width = (i === 0 ? 0.52 : 0.35) * (1 - u);
+        var x = radius * Math.cos(a), y = u, z = radius * Math.sin(a);
+        var dx = width * Math.cos(a), dz = width * Math.sin(a), dy = 0;
         pos.setXYZ(j * 2, x - dx, y - dy, z - dz);
         pos.setXYZ(j * 2 + 1, x + dx, y + dy, z + dz);
       }
@@ -331,7 +321,7 @@ function createCourt(host, actorHost, coaches) {
     trail.position.copy(head);
     trail.quaternion.setFromUnitVectors(trailAxis, direction);
     trail.scale.set(1, length, 1);
-    paintFlow(trail, t, opacity, true);
+    paintFlow(trail, t, opacity);
   }
 
   /* 教練層 */
@@ -472,7 +462,7 @@ function createCourt(host, actorHost, coaches) {
       root.rotation.x = 0.2;
       yaw.add(m.root);
       var mixer = new THREE.AnimationMixer(m.root);
-      model = { hips: m.bones.Hips, mixer: mixer, root: m.root, racket: racket, smashAction: mixer.clipAction(smash).play() };
+      model = { bones: m.bones, mixer: mixer, root: m.root, racket: racket, smashAction: mixer.clipAction(smash).play() };
       if (walk) model.walkAction = mixer.clipAction(walk).play();
       facing(model, m);
       arm = new THREE.Group();
@@ -576,15 +566,22 @@ function createCourt(host, actorHost, coaches) {
   var CUT_IN = quick ? 0 : 1500; // 立繪與球場擊球定格分開計時
   var FAST = 4;                               // 擊球後的動作用 4 倍速播
 
-  var wind = ribbonGroup(actors);
-  function showWind(player, t, opacity) {
-    var scale = player.root.scale.x;
-    wind.scale.setScalar(scale);
-    if (player.model && player.model.hips) {
-      player.model.hips.getWorldPosition(wind.position);
-      wind.position.y -= scale * 1.04;
-    } else wind.position.copy(player.root.position);
-    paintFlow(wind, t, opacity, false);
+  var aura = createCoachAura(actors);
+  var center = new THREE.Vector3();
+  // 以擊球姿勢的髖部量出舞台中央，模型和球拍共用同一個位移。
+  function centerLift(player) {
+    if (quick) return 0;
+    var s = player.root.scale.x;
+    if (player.model) player.model.bones.Hips.getWorldPosition(center);
+    else center.copy(player.root.position).y += BODY_H * s / 2;
+    return (AH - (document.getElementById("stage").clientHeight / 2 - offsetIn(actorHost).y) - center.y) / s;
+  }
+  function takeoff(a) {
+    var f = Math.max(0, (a - 0.66) / 0.34);
+    return f * (2 - f);
+  }
+  function descent(ms) {
+    return Math.max(0, 1 - Math.pow(ms / 330, 2));
   }
   var handShuttle = shuttle.clone();
   handShuttle.visible = false;
@@ -612,12 +609,13 @@ function createCourt(host, actorHost, coaches) {
     var s = shot;
     shot = null;
     clearTimeout(s.backup);
-    wind.visible = false;
+    aura.hide();
     handShuttle.visible = false;
     shuttle.visible = false;
     trailEnd.copy(s.to);
     dir.subVectors(s.hit,s.to).normalize();
     tailLength = Math.min(5, s.hit.distanceTo(s.to) * 0.58);
+    players[s.coach].landingLift = s.lift;
     returning[s.coach] = performance.now() + HOLD;
     landedAt = performance.now();
     landedOn = tiles[s.number - 1];
@@ -633,7 +631,8 @@ function createCourt(host, actorHost, coaches) {
       if (returning[i] === undefined) { wait(p, i, t); return; }
       var f = (t - returning[i]) / OUT;
       if (f >= 1) { delete returning[i]; wait(p, i, t); return; }
-      leap(p, spot(), slot(i), Math.max(0, f), 130);
+      if (f < 0) place(p, spot(), p.landingLift * descent(FLY + HOLD + f * OUT));
+      else leap(p, spot(), slot(i), f, 130);
       pose(p, Math.PI * Math.min(1, Math.max(0, f) * 1.6), 0.25, 0.45, f < 0 ? SMASH.end : undefined);   // 邊跳邊轉回面向觀眾
     });
 
@@ -648,24 +647,24 @@ function createCourt(host, actorHost, coaches) {
       } else if (e < IN + LOAD) {
         var a = (e - IN) / LOAD;
         var jump = a < 0.3 ? 0 : Math.sin((a - 0.3) / 0.7 * Math.PI / 2) * 0.95;
-        place(p, spot(), p.model ? 0 : jump);  // 模型的動畫自己會跳
+        place(p, spot(), (p.model ? 0 : jump) + shot.lift * takeoff(a));
         pose(p, 0, a < 0.75 ? a / 0.75 * 3.8 : 3.8 - (a - 0.75) / 0.25 * 1.0, 0.35, SMASH.from + a * (SMASH.hit - SMASH.from));
         p.legs.forEach(function (leg, n) { leg.rotation.x = jump * (n ? -0.5 : 0.7); });
         // 球從上方掉下來，球頭朝下，正好落在拍面上
-        showWind(p, t, 0.3 + a * 0.7);
+        if (!quick) aura.update(p, elapsed, 0.3 + a * 0.7);
         shuttle.visible = false;
         showHandShuttle(shot.headPx, (1 - a) * 240, a * 2);
       } else if (e < IN + LOAD + FREEZE) {   // 拍子碰到球：定格＋擊氣
-        place(p, spot(), p.model ? 0 : 0.95);
+        place(p, spot(), (p.model ? 0 : 0.95) + shot.lift);
         pose(p, 0, 2.8, 0.35, SMASH.hit);
         showHandShuttle(shot.headPx, 0, 2);
-        showWind(p, t, 1);
+        if (!quick) aura.update(p, elapsed, 1);
       } else if (e < IN + LOAD + FREEZE + FLY) {
-        wind.visible = false;
+        aura.hide();
         handShuttle.visible = false;
         shuttle.visible = true;
         var after = e - IN - LOAD - FREEZE, f = after / FLY;
-        place(p, spot(), p.model ? 0 : 0.95 * Math.max(0, 1 - f * 2.2));
+        place(p, spot(), (p.model ? 0 : 0.95 * Math.max(0, 1 - f * 2.2)) + shot.lift * descent(after));
         pose(p, 0, Math.max(0.7, 2.8 - f * 14), 0.35, Math.min(SMASH.end, SMASH.hit + after / 1000 * FAST));
         p.legs.forEach(function (leg) { leg.rotation.x = 0; });
         shuttle.position.lerpVectors(shot.hit, shot.to, 1 - Math.pow(1 - f, 1.16));   // 直線，出手最快
@@ -709,6 +708,8 @@ function createCourt(host, actorHost, coaches) {
       var p = players[coachIndex];
       place(p, spot(), p.model ? 0 : 0.95);
       pose(p, 0, 2.8, 0.35, SMASH.hit);
+      var lift = centerLift(p);
+      place(p, spot(), (p.model ? 0 : 0.95) + lift);
       p.root.updateMatrixWorld(true);
       p.arm.userData.head.getWorldPosition(headPos);
       var headPx = { x: headPos.x, y: headPos.y };
@@ -718,7 +719,8 @@ function createCourt(host, actorHost, coaches) {
       landedOn = null;
       flow = flows[coaches[coachIndex].name] || flows["王"];
       trail.visible = false; tailLength = 0;
-      shot = { coach: coachIndex, number: number, done: done, hit: hit, to: to, headPx: headPx, from: slot(coachIndex), start: performance.now() };
+      aura.start(coachIndex, flow);
+      shot = { lift: lift, coach: coachIndex, number: number, done: done, hit: hit, to: to, headPx: headPx, from: slot(coachIndex), start: performance.now() };
       if (CUT_IN) playCutIn(coachIndex, IN + LOAD, CUT_IN);
       shot.backup = setTimeout(finish, IN + LOAD + CUT_IN + FREEZE + FLY + 1500);   // 分頁在背景時動畫會暫停，仍要能結束
     }
