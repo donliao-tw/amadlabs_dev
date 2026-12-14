@@ -25,7 +25,7 @@ body {
   color: var(--text);
   font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Heiti TC", sans-serif;
 }
-/* 固定 1600×900 (16:9) 版面，再整個縮放到視窗大小，投影時比例不會跑掉 */
+/* 基準 1600×900；遊戲中依螢幕比例分配球場高度。 */
 #stage {
   position: absolute; left: 50%; top: 50%;
   width: 1600px; height: 900px;
@@ -51,27 +51,27 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px s
 .deco { position: absolute; color: var(--ink); pointer-events: none; }
 
 /* ---------- 頂列 ---------- */
-header { position: absolute; left: 32px; right: 32px; top: 18px; height: 70px; display: flex; align-items: center; gap: 24px; }
+header { position: absolute; left: 32px; right: 32px; top: 5px; height: 64px; display: flex; align-items: center; gap: 24px; }
 h1.title { font-size: 48px; color: var(--ink); letter-spacing: 4px; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .stage-badge { background: var(--ink); color: #fff; border-radius: 999px; padding: 8px 26px; font-size: 28px; font-weight: 700; }
 .spacer { flex: 1; }
 
 /* ---------- 主畫面 ---------- */
-.latest { position: absolute; left: 32px; top: 106px; width: 340px; height: 494px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 10px 14px 12px; }
+.latest { position: absolute; left: 32px; top: 78px; width: 274px; bottom: 268px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 10px 14px 12px; }
 .label { font-size: 26px; font-weight: 700; color: var(--muted); letter-spacing: 3px; }
 .ball {
-  width: 250px; height: 250px; border-radius: 50%;
+  width: 226px; height: 226px; border-radius: 50%;
   display: grid; place-items: center; border: 9px solid var(--pop); background: #fff;
-  font-size: 142px; line-height: 1; color: var(--pop); box-shadow: inset 0 0 0 8px var(--card), inset 0 0 0 11px var(--pop);
+  font-size: 128px; line-height: 1; color: var(--pop); box-shadow: inset 0 0 0 8px var(--card), inset 0 0 0 11px var(--pop);
 }
 .ball.rolling { border-style: dashed; color: var(--muted); }
 .ball.reveal { animation: reveal .6s cubic-bezier(.2,1.6,.4,1); }
 @keyframes reveal { from { transform: scale(.55) rotate(-12deg); } to { transform: none; } }
 .caller { font-size: 26px; font-weight: 700; min-height: 36px; }
-.need { width: 100%; text-align: center; background: var(--ink); color: #fff; border-radius: 16px; font-size: 32px; font-weight: 700; padding: 10px; }
-.need b { font-size: 62px; color: #ffd87a; margin: 0 8px; vertical-align: -6px; }
+.need { white-space: nowrap; width: 100%; text-align: center; background: var(--ink); color: #fff; border-radius: 16px; font-size: 23px; font-weight: 700; padding: 6px 2px; }
+.need b { font-size: 42px; color: #ffd87a; margin: 0 4px; vertical-align: -6px; }
 
-.court { position: absolute; left: 388px; top: 106px; width: 832px; height: 494px; overflow: hidden; }
+.court { position: absolute; left: 322px; top: 78px; right: 322px; bottom: 268px; overflow: hidden; }
 .court canvas { display: block; }
 .board { width: 100%; height: 100%; padding: 20px; background:#103a41; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 12px; }
 .cell { border-radius: 16px; display: grid; place-items: center; font-size: 50px; font-weight: 900; background: linear-gradient(white,#e4f1ef); box-shadow: inset 0 -5px #8cb5b3; color: #123f42; }
@@ -80,30 +80,32 @@ h1.title { font-size: 48px; color: var(--ink); letter-spacing: 4px; display: fle
 .cell.last { background: var(--pop); border-color: var(--pop); color: #fff; box-shadow: 0 0 0 6px var(--sun); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.07); } }
 
-.side { position: absolute; left: 1236px; top: 106px; width: 332px; height: 494px; display: flex; flex-direction: column; gap: 16px; }
+.side { position: absolute; right: 32px; top: 78px; width: 274px; bottom: 268px; display: flex; flex-direction: column; gap: 16px; }
 .remain { text-align: center; padding: 14px; }
 .remain .big { font-size: 112px; line-height: 1.05; color: var(--pop); }
 .remain .unit { font-size: 34px; font-weight: 700; margin-left: 6px; }
-.remain .sub { font-size: 24px; color: var(--muted); }
+.remain .sub { font-size: 21px; color: var(--muted); }
 .stages { flex: 1; padding: 10px 14px; display: flex; flex-direction: column; justify-content: space-between; }
 .srow { border-radius: 14px; padding: 4px 12px; border: 3px solid transparent; }
 .srow.now { border-color: var(--ink); background: #edf1e6; }
-.srow .top { display: flex; justify-content: space-between; font-size: 23px; font-weight: 700; }
+.srow .top { display: flex; justify-content: space-between; font-size: 20px; font-weight: 700; }
 .bar { height: 16px; margin-top: 8px; border-radius: 99px; background: #e8e1cf; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--ink); transition: width .5s; }
 
-.history { position: absolute; left: 32px; top: 612px; width: 1536px; height: 58px; display: flex; align-items: center; gap: 6px; padding: 0 18px; }
+.history { position: absolute; left: 32px; bottom: 208px; width: 1536px; height: 50px; display: flex; align-items: center; gap: 6px; padding: 0 18px; }
 .history .label { font-size: 20px; letter-spacing: 1px; margin-right: 10px; white-space: nowrap; }
 .chip { width: 42px; height: 42px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 20px; border: 2px solid var(--ink); color: var(--ink); }
 .chip.last { background: var(--pop); border-color: var(--pop); color: #fff; }
 
-.controls { position: absolute; left: 32px; top: 682px; width: 340px; height: 200px; display: flex; flex-direction: column; gap: 14px; }
-.controls .main { flex: 1; font-size: 36px; }
-.slots { position: absolute; left: 388px; right: 32px; top: 682px; height: 200px; display: flex; gap: 12px; }
-.coach { flex: 1; padding: 0; display: flex; align-items: flex-end; justify-content: center; font-size: 30px; line-height: 50px; border-color: var(--c); color: var(--c); }
+.controls { position: absolute; left: 32px; bottom: 14px; width: 274px; height: 178px; display: flex; flex-direction: column; gap: 14px; }
+.controls .main { flex: 1; font-size: 30px; }
+.slots { position: absolute; left: 322px; right: 32px; bottom: 6px; height: 198px; display: flex; gap: 12px; }
+.coach { flex: 1; padding: 0; display: flex; align-items: flex-end; justify-content: center; font-size: 30px; line-height: 40px; border:0; background:transparent; color:var(--c); }
+button.coach:hover:not(:disabled) { background:transparent; }
+.coach:hover:not(:disabled), .coach:focus-visible { text-shadow:0 1px 12px var(--c); }
 .coach small { font-size: 16px; margin-right: 8px; opacity: .7; }
 .coach:disabled { opacity: .55; }
-#actors { position: absolute; left: 0; top: 106px; width: 1600px; height: 794px; pointer-events: none; z-index: 1; }
+#actors { position: absolute; left: 0; top: 78px; width: 100%; bottom: 0; pointer-events: none; z-index: 1; }
 #actors canvas { display: block; }
 .menu { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
 .menu button { font-size: 28px; padding: 16px; }
@@ -156,6 +158,27 @@ table.log input { width: 90px; font-size: 22px; }
 
 #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* 直向把兩側資料移到球場下方，球場與教練列各用完整寬度。 */
+.tall header { left:20px;right:20px;gap:12px }
+.tall .title { font-size:35px }
+.tall .stage-badge { padding:8px 15px;font-size:24px }
+.tall header .label {font-size:22px;letter-spacing:0}
+.tall .court {left:20px;right:20px;bottom:842px}
+.tall .latest {left:20px;top:auto;bottom:448px;width:342px;height:376px}
+.tall .ball {width:188px;height:188px;font-size:106px}
+.tall .need {width:100%;text-align:center;font-size:26px;line-height:46px}
+.tall .side {right:20px;width:600px;top:auto;bottom:448px;height:376px;gap:12px}
+.tall .remain {display:flex;align-items:center;gap:14px;justify-content:center;padding:4px}
+.tall .remain .big {font-size:68px}
+.tall .srow .top {font-size:26px}
+.tall .history {left:20px;bottom:318px;width:960px;height:114px;flex-wrap:wrap;align-content:center}
+.tall .slots {left:20px;right:20px;bottom:113px;height:192px;gap:0}
+.tall .controls {left:20px;width:960px;bottom:12px;height:90px;flex-direction:row}
+.tall .dialog.wide {width:970px}
+.tall .history .chip {width:39px;height:39px}
+#game.no3d .coach {align-items:center; font-size:36px}
+#game.no3d .slots {height:85px;}
 </style>
 </head>
 <body>
@@ -372,6 +395,7 @@ function render() {
   $("setup").hidden = S.phase !== "setup";
   $("game").hidden = S.phase !== "playing";
   $("end").hidden = S.phase !== "ended";
+  fit();
   if (S.phase === "playing") renderGame();
   if (S.phase === "ended") renderEnd();
 }
@@ -745,7 +769,17 @@ $("startBtn").onclick = function () {
 };
 
 function fit() {
-  var k = Math.min(document.documentElement.clientWidth / 1600, document.documentElement.clientHeight / 900);
+  var vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+  if (!vw || !vh) return;
+  var game = S.phase === "playing", tall = game && vh > vw * 1.14;
+  var width = tall ? 1000 : 1600;
+  var height = tall ? Math.max(1480, Math.min(1820, Math.round(width*vh/vw)))
+                    : game ? Math.max(900, Math.min(1140, Math.round(width*vh/vw))) : 900;
+  $("stage").classList.toggle("tall", tall);
+  $("stage").style.width = width+"px";
+  $("stage").style.height = height+"px";
+  var k = Math.min(vw / width, vh / height);
+  if (game && court) court.resize();
   $("stage").style.transform = "translate(-50%, -50%) scale(" + k + ")";
 }
 addEventListener("resize", fit);
@@ -755,8 +789,8 @@ $("coachButtons").innerHTML = COACHES.map(function (c, i) {
 }).join("");
 var court = createCourt($("court"), $("actors"), COACHES);
 $("board").hidden = !!court;
+$("game").classList.toggle("no3d", !court);
 
-fit();
 initSetup();
 render();
 if (S.pending && S.phase === "playing") showBingo();   // 驗卡中重新整理：回到驗卡畫面

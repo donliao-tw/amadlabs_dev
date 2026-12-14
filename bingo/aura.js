@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 
 /* 骨架投影成發光區域。距離以模型單位量測，氣流從四肢和軀幹向外飄散。
    每次抽號換一組亂數起點，同一段演出沿著時間連續取樣。 */
@@ -192,5 +192,135 @@ function createCoachAura(actors) {
       uniforms.clock.value=elapsed/1000;
     },
     hide(){plane.visible=false;rim.intensity=0}
+  };
+}
+
+// 待機效果使用簡單的半透明流線，跟著腳底縮放，不需要逐幀重繪貼圖。
+function createStandby(actors, coach, index, shadowMap) {
+  const shadow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map:shadowMap, transparent:true, depthWrite:false
+  }));
+  shadow.renderOrder=-3;
+  actors.add(shadow);
+  const breeze = new THREE.Mesh(new THREE.PlaneGeometry(2.4,2.8),new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false,
+    uniforms:{time:{value:0},intensity:{value:0},tint:{value:new THREE.Color(coach.color)},light:{value:new THREE.Color(coach.light)}},
+    vertexShader:`
+      varying vec2 p;
+      void main(){
+        p=position.xy;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 p;
+      uniform float time,intensity;
+      uniform vec3 tint,light;
+      void main(){
+        float u=p.y+1.17;
+        float edge=smoothstep(.0,.35,u)*(1.-smoothstep(1.6,2.42,u));
+        float haze=exp(-dot(p*vec2(2.,1.),p*vec2(2.,1.)));
+        float glow=0.;
+        for(int i=0;i<3;i++){
+          float phase=float(i)*2.094-time*2.3+u*3.55;
+          float radius=.58+.11*sin(u*4.+time+float(i))+.055*sin(u*7.-time*1.5);
+          float d=abs(p.x-radius*sin(phase));
+          float line=exp(-d*34.)+.21*exp(-d*7.);
+          glow+=line*pow(.52+.48*sin(phase+time*3.1),2.);
+        }
+        vec3 col=mix(tint,light,clamp(glow*.85+.24,0.,1.));
+        gl_FragColor=vec4(col,edge*intensity*(.26*haze+.73*glow));
+        #include <colorspace_fragment>
+      }`
+  }));
+  breeze.renderOrder=-2;
+  actors.add(breeze);
+  return function (root,ground,hover,t,still,active){
+    const s=root.scale.x;
+    const distance=Math.max(0,root.position.y-ground);
+    const scale=s*(1+.34*Math.min(1,distance/150));
+    shadow.position.set(root.position.x,ground-1,-260);
+    shadow.scale.set(1.65*scale,.40*scale,1);
+    shadow.material.opacity=.75/(1+distance/130);
+    breeze.visible=!active && !still;
+    if(!breeze.visible)return;
+    breeze.position.set(root.position.x,root.position.y+1.06*s,-180);
+    breeze.scale.setScalar(s);
+    breeze.material.uniforms.time.value=t*.001+index*1.64;
+    breeze.material.uniforms.intensity.value=.64+.35*hover;
+  };
+}
+
+// 羽球局部座標中，y=0 是羽毛末端，y=1 是拖尾盡頭。
+function createShuttleWake(trail) {
+  const palette={
+    tint:{value:new THREE.Color()},light:{value:new THREE.Color()},
+    phase:{value:0}, strength:{value:1}, spread:{value:1}
+  };
+  const wake=new THREE.Group();
+  trail.add(wake);
+  const core=new THREE.CylinderGeometry(.012,.32,1,24,1,true);
+  core.translate(0,.5,0);
+  const light=new THREE.Mesh(core,new THREE.ShaderMaterial({
+    uniforms:palette,transparent:true,depthWrite:false,
+    vertexShader:`
+      varying vec2 v;
+      void main(){
+        v=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 v;
+      uniform vec3 tint,light;
+      uniform float phase,strength;
+      void main(){
+        float twist=.5+.5*sin(18.84956*v.x+v.y*14.-phase*2.);
+        vec3 col=mix(tint,light,twist);
+        col=mix(col,vec3(1.),.82*(1.-v.y));
+        gl_FragColor=vec4(col,strength*(1.-v.y*v.y));
+        #include <colorspace_fragment>
+      }`
+  }));
+  light.renderOrder=2;
+  wake.add(light);
+  const g=new THREE.BufferGeometry(), seeds=new Float32Array(105*3);
+  for(let i=0;i<seeds.length;i++)seeds[i]=Math.random();
+  g.setAttribute('position',new THREE.BufferAttribute(seeds,3));
+  const sparks=new THREE.Points(g,new THREE.ShaderMaterial({
+    uniforms:palette,transparent:true,depthWrite:false,
+    vertexShader:`
+      uniform float phase,strength,spread;
+      varying float intensity,kind;
+      void main(){
+        float u=.06+.94*fract(position.y+.068*phase);
+        float a=6.283*position.x+u*5.+phase*.45;
+        float r=(.16+(.25+position.z)*sqrt(u)*.72)*spread;
+        vec3 pos=vec3(cos(a)*r,u,sin(a)*r);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+        intensity=strength*pow(1.-u,.65)*smoothstep(.04,.22,u);
+        kind=position.z;
+        gl_PointSize=(4.+18.*pow(kind,4.))*intensity*17./max(6.,gl_Position.w);
+      }`,
+    fragmentShader:`
+      uniform vec3 tint,light;
+      varying float intensity,kind;
+      void main(){
+        vec2 p=abs(gl_PointCoord*2.-1.);
+        float r=length(p);
+        float star=max(0.,1.-min(p.x,p.y)*9.)*(1.-r);
+        float a=(1.-smoothstep(.04,1.,r))*.72+star;
+        vec3 base=mix(tint,light,kind);
+        gl_FragColor=vec4(mix(base,vec3(1.),max(0.,1.-r*3.)),a*intensity);
+        #include <colorspace_fragment>
+      }`
+  }));
+  sparks.frustumCulled=false;
+  sparks.renderOrder=3;
+  wake.add(sparks);
+  return function(flow,t,opacity){
+    palette.tint.value.setHex(flow[0]);
+    palette.light.value.setHex(flow[1]);
+    palette.phase.value=t*.012*flow[3];
+    palette.strength.value=opacity;
+    palette.spread.value=1+(1-opacity)*.85;
   };
 }

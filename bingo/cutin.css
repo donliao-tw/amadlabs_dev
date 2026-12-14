@@ -1,6 +1,6 @@
-﻿/* 固定 1600 × 900 舞台的中央橫幅。筆觸遮罩每次登場重新產生。 */
+/* 固定 1600 × 900 舞台的中央橫幅。筆觸遮罩每次登場重新產生。 */
 #cutin {
-  position:absolute; left:0; top:226px; width:100%; height:448px;
+  position:absolute; left:0; top:calc(50% - 224px); width:100%; height:448px;
   z-index:2; pointer-events:none; transform:rotate(-3.5deg);
   filter:drop-shadow(0 10px 8px #1210294d);
 }
@@ -15,7 +15,7 @@
   background:radial-gradient(#090c22a8 1.4px, transparent 1.8px) 0 0 / 6px 6px;
 }
 #cutin video {
-  position:absolute; width:904px; height:528px; top:-40px; left:348px;
+  position:absolute; width:904px; height:528px; top:-40px; left:calc(50% - 452px);
   object-fit:cover; transform:rotate(3.5deg);
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);
   mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);
@@ -27,3 +27,5 @@
   to {opacity:1;clip-path:polygon(0 0,122% 0,100% 100%,0 100%)}
 }
 @keyframes speed-lines {to {transform:scale(1.095,1.06)}}
+
+.tall #cutin {top:calc((100% - 842px) * .6 - 224px)}

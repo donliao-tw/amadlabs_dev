@@ -12,7 +12,7 @@ function createCourt(host, actorHost, coaches) {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     actorRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   } catch (e) { return null; }
-  var W = 826, H = 488, AW = 1600, AH = 794;      // 版面像素
+  var W = 950, H = 548, AW = 1600, AH = 822;      // 版面像素
   var ratio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
   renderer.setPixelRatio(ratio);
   renderer.setSize(W, H);
@@ -52,7 +52,7 @@ function createCourt(host, actorHost, coaches) {
 
   /* 球館：藍色地墊、灰色牆板與柱子、大窗、吸頂燈，彩旗留給餐會氣氛 */
   scene.background = new THREE.Color(0xdfe3e7);
-  var NET_Z = 0.7, COURT_W = 12.2, COURT_L = 15.6;
+  var NET_Z = 1.95, COURT_W = 12.2, COURT_L = 15.6;
   box(30, 0.2, 30, 0x3f72b5, 0, -0.12, -2);                          // 藍色 PU 地面
   box(COURT_W + 1.6, 0.02, COURT_L + 1.6, 0x4a80c2, 0, -0.01, NET_Z); // 球場外圍緩衝區
 
@@ -292,13 +292,16 @@ function createCourt(host, actorHost, coaches) {
     return group;
   }
   var trail = ribbonGroup(scene);
+  var strands = trail.children.slice();
+  var wake = createShuttleWake(trail);
   var trailAxis = new THREE.Vector3(0, 1, 0);
   var trailStart = new THREE.Vector3(), trailEnd = new THREE.Vector3();
   function paintFlow(group, time, opacity) {
     group.visible = !quick && opacity > 0;
     if (!group.visible) return;
     var phase = time * 0.005 * flow[3];
-    group.children.forEach(function (mesh, i) {
+    wake(flow,time,opacity);
+    strands.forEach(function (mesh, i) {
       var pos = mesh.geometry.attributes.position;
       mesh.visible = i < flow[2];
       if (!mesh.visible) return;
@@ -307,8 +310,8 @@ function createCourt(host, actorHost, coaches) {
       for (var j = 0; j <= steps; j++) {
         var u = j / steps, a = phase + i * 6.283 / flow[2] + u * flow[4] * 4;
         var ripple = flow[5] * Math.sin(u * 27 - phase * 2 + i);
-        var radius = (0.065 + 0.20 * u + ripple) * (1 - u);
-        var width = (i === 0 ? 0.52 : 0.35) * (1 - u);
+        var radius = (0.16 + 0.5 * Math.sin(Math.PI*u) + ripple) * (1 - u*0.68);
+        var width = (i === 0 ? 0.64 : 0.34) * (1 - u);
         var x = radius * Math.cos(a), y = u, z = radius * Math.sin(a);
         var dx = width * Math.cos(a), dz = width * Math.sin(a), dy = 0;
         pos.setXYZ(j * 2, x - dx, y - dy, z - dz);
@@ -337,14 +340,14 @@ function createCourt(host, actorHost, coaches) {
     var sprite = new THREE.Sprite(new THREE.SpriteMaterial({
       depthTest: false,
       map: canvasTexture(256, 112, function (g) {
-        g.fillStyle = coach.color; g.fillRect(4, 4, 248, 104);
+        rounded(g, 4, 4, 248, 104, 42, coach.color);
         g.fillStyle = "#fff";
         g.font = "bold 66px 'Microsoft JhengHei', sans-serif";
         g.textAlign = "center"; g.textBaseline = "middle";
         g.fillText(coach.name + "教練", 128, 60);
       })
     }));
-    sprite.scale.set(1.5, 0.66, 1);
+    sprite.scale.set(1.12, 0.49, 1);
     return sprite;
   }
   /* 積木小人（佔位）。正面朝 -z */
@@ -450,7 +453,14 @@ function createCourt(host, actorHost, coaches) {
       for (var k = 0; k < track.values.length; k += 3) { track.values[k] = track.values[0]; track.values[k + 2] = track.values[2]; }
     });
   }
-  var players = coaches.map(function (coach) {
+  var shadowMap = canvasTexture(160,48,function(g){
+    g.scale(1, .3);
+    var fade=g.createRadialGradient(80,80,0,80,80,80);
+    fade.addColorStop(0,"#122e2bd9");fade.addColorStop(.42,"#163a3970");fade.addColorStop(1,"#18372f00");
+    g.fillStyle=fade;g.fillRect(0,0,160,160);
+  });
+  var ZOOM = 1.20;
+  var players = coaches.map(function (coach,index) {
     var root = new THREE.Group(), yaw = new THREE.Group();
     root.add(yaw);
     var data = window.COACH_MODELS && window.buildCoachModel && (COACH_MODELS[coach.name] || COACH_MODELS["王"]); // 缺少模型時只借用王教練的 3D 動作
@@ -494,7 +504,9 @@ function createCourt(host, actorHost, coaches) {
     tag.visible = false;                       // 待命時下方按鈕已有名字
     root.add(tag);
     actors.add(root);
-    return { root: root, yaw: yaw, arm: arm, legs: legs, tag: tag, flat: !!art && !model, model: model };
+    return { root: root, yaw: yaw, arm: arm, legs: legs, tag: tag,
+      button: document.querySelector(".coach[data-i='"+index+"']"), focus:0,
+      standby:createStandby(actors, coach, index, shadowMap), flat: !!art && !model, model: model };
   });
 
   /* 版面座標：待命位置＝各教練按鈕；場上位置＝透視鏡頭投影 */
@@ -504,20 +516,21 @@ function createCourt(host, actorHost, coaches) {
     for (; el && el.id !== "stage"; el = el.offsetParent) { x += el.offsetLeft + el.clientLeft; y += el.offsetTop + el.clientTop; }
     return { x: x, y: y };
   }
-  function slot(i) {
-    var el = document.querySelector(".coach[data-i='" + i + "']"), o = offsetIn(el), a = offsetIn(actorHost);
-    return { x: o.x - a.x + el.clientWidth / 2, y: o.y - a.y + el.clientHeight - 52, s: 66 };
+  function slot(i, focus) {
+    var el = players[i].button, o = offsetIn(el), a = offsetIn(actorHost);
+    return { x: o.x - a.x + el.clientWidth / 2, y: o.y - a.y + el.clientHeight - 43, s: 62 * (1 + (ZOOM - 1) * focus) };
   }
   function spot() {
     var p = SPOT.clone().project(camera), o = offsetIn(host), a = offsetIn(actorHost);
     var depth = -SPOT.clone().applyMatrix4(camera.matrixWorldInverse).z;
     var focal = H / 2 / Math.tan(camera.fov * Math.PI / 360);
-    return { x: o.x - a.x + (p.x + 1) / 2 * W, y: o.y - a.y + (1 - p.y) / 2 * H, s: focal / depth * 1.5 };
+    return { x: o.x - a.x + (p.x + 1) / 2 * W, y: o.y - a.y + (1 - p.y) / 2 * H, s: Math.min(focal / depth * 1.5, 108) * ZOOM };
   }
   /* lift：離地高度（世界單位） */
   function place(player, at, lift) {
-    player.root.position.set(at.x, AH - at.y + lift * at.s, player.tag.visible ? 100 : 0);   // 出場的人蓋在其他人前面
+    player.root.position.set(at.x, AH - at.y + lift * at.s, shot && players[shot.coach] === player ? 100 : 0);   // 出場的人蓋在其他人前面
     player.root.scale.setScalar(at.s);
+    player.ground = AH - at.y;
   }
   function leap(player, from, to, f, height) {
     var e = f * f * (3 - 2 * f);
@@ -526,6 +539,7 @@ function createCourt(host, actorHost, coaches) {
       y: from.y + (to.y - from.y) * e - Math.sin(f * Math.PI) * height,
       s: from.s + (to.s - from.s) * e
     }, 0);
+    player.ground -= Math.sin(f * Math.PI) * height;
     player.legs.forEach(function (leg, n) { leg.rotation.x = Math.sin(f * Math.PI) * (n ? -0.9 : 0.9); });
   }
   /* arm：0.25 自然下垂、3.8 舉到頭後蓄力、0.7 殺球收拍 */
@@ -548,9 +562,13 @@ function createCourt(host, actorHost, coaches) {
     player.arm.rotation.set(arm, 0, armOut);
   }
   function wait(player, i, t) {
+    var over = !player.button.disabled && player.button.matches(":hover,:focus-visible");
+    var dt = Math.max(0, Math.min(70,t-(player.lastTime || t-16)));
+    player.lastTime=t;
+    player.focus += ((over ? 1 : 0)-player.focus)*(quick ? 1 : 1-Math.exp(-dt/60));
     var md = player.model;
     if (md && md.walkAction) {                 // 待命：原地走路、不拿球拍、看鏡頭
-      place(player, slot(i), 0);
+      place(player, slot(i,player.focus), 0);
       md.racket.visible = false;
       useClip(md, true);
       md.mixer.setTime(quick ? 0 : t / 1000 + i * 0.37);
@@ -558,7 +576,7 @@ function createCourt(host, actorHost, coaches) {
       player.tag.visible = false;
       return;
     }
-    place(player, slot(i), quick ? 0 : Math.max(0, Math.sin(t / 420 + i * 0.9)) * 0.05);
+    place(player, slot(i,player.focus), quick ? 0 : Math.max(0, Math.sin(t / 420 + i * 0.9)) * 0.05);
     pose(player, Math.PI, 0.25, 0.45);
     player.legs.forEach(function (leg) { leg.rotation.x = 0; });
     player.tag.visible = false;
@@ -577,7 +595,9 @@ function createCourt(host, actorHost, coaches) {
     var s = player.root.scale.x;
     if (player.model) player.model.bones.Hips.getWorldPosition(center);
     else center.copy(player.root.position).y += BODY_H * s / 2;
-    return (AH - (document.getElementById("stage").clientHeight / 2 - offsetIn(actorHost).y) - center.y) / s + BODY_H / 2;
+    // 放大後仍保留拍頭上方的空間。
+    var centerY = Math.max(3.35*s, Math.min(H*.71, AH/2-39));
+    return (AH - centerY - center.y) / s + BODY_H / 2;
   }
   function takeoff(a) {
     var f = Math.max(0, (a - 0.66) / 0.34);
@@ -607,6 +627,24 @@ function createCourt(host, actorHost, coaches) {
   var shot = null, returning = [], landedAt = -1e9, landedOn = null;
   var UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), tailLength = 0;
 
+  // 螢幕旋轉時重算起點與拍頭投影，不改動抽到的號碼和時間。
+  function aimShot(s) {
+    // 先把教練擺到擊球那一格，量出拍頭在畫面上的位置，當作擊球點
+    var p = players[s.coach];
+    place(p, spot(), p.model ? 0 : 0.95);
+    pose(p, 0, 2.8, 0.35, SMASH.hit);
+    var lift = smashLift(p);
+    place(p, spot(), (p.model ? 0 : 0.95) + lift);
+    p.root.updateMatrixWorld(true);
+    p.arm.userData.head.getWorldPosition(headPos);
+    var headPx = { x: headPos.x, y: headPos.y };
+    var hit = actorToCourt(headPx.x, headPx.y) || SPOT.clone().add(new THREE.Vector3(0.45, 3.5, 0));
+    s.from = slot(s.coach, 1);
+    s.lift = lift;
+    s.hit = hit;
+    s.headPx = headPx;
+  }
+
   function finish() {
     if (!shot) return;
     var s = shot;
@@ -617,7 +655,7 @@ function createCourt(host, actorHost, coaches) {
     shuttle.visible = false;
     trailEnd.copy(s.to);
     dir.subVectors(s.hit,s.to).normalize();
-    tailLength = Math.min(5, s.hit.distanceTo(s.to) * 0.58);
+    tailLength = s.hit.distanceTo(s.to) * 0.94;
     players[s.coach].landingLift = s.lift;
     returning[s.coach] = performance.now() + HOLD;
     landedAt = performance.now();
@@ -634,14 +672,15 @@ function createCourt(host, actorHost, coaches) {
       if (returning[i] === undefined) { wait(p, i, t); return; }
       var f = (t - returning[i]) / OUT;
       if (f >= 1) { delete returning[i]; wait(p, i, t); return; }
+      p.tag.visible = false;
       if (f < 0) place(p, spot(), p.landingLift * descent(FLY + HOLD + f * OUT));
-      else leap(p, spot(), slot(i), f, 130);
+      else { p.focus = 0; leap(p, spot(), slot(i,0), f, 130); }
       pose(p, Math.PI * Math.min(1, Math.max(0, f) * 1.6), 0.25, 0.45, f < 0 ? SMASH.end : undefined);   // 邊跳邊轉回面向觀眾
     });
 
     if (shot) {
-      var p = players[shot.coach], e = t - shot.start;
-      p.tag.visible = true;
+      var p = players[shot.coach], e = Math.max(0, t - shot.start);
+      p.tag.visible = e >= IN + LOAD * .74 && e < IN + LOAD + FREEZE;
       if (e < IN) {
         leap(p, shot.from, spot(), e / IN, 190);
         pose(p, Math.PI * Math.max(0, 1 - e / IN * 1.6), 0.3, 0.5);       // 邊跳邊轉身面向號碼
@@ -673,11 +712,11 @@ function createCourt(host, actorHost, coaches) {
         dir.subVectors(shot.hit, shot.to).normalize();
         shuttle.quaternion.setFromUnitVectors(UP, dir);                            // 球頭朝前
         trailStart.copy(shuttle.position).addScaledVector(dir, 0.42);
-        drawTrail(trailStart, dir, Math.min(5, shot.hit.distanceTo(shuttle.position)), t, 1);
+        drawTrail(trailStart, dir, Math.max(0.01, shot.hit.distanceTo(shuttle.position) - 0.42), t, 1);
       } else finish();
     }
     if (!shot && tailLength) {
-      var fade = Math.max(0, (t - landedAt) / 125);
+      var fade = Math.max(0, (t - landedAt) / 240);
       if (fade < 1) drawTrail(trailEnd, dir, tailLength * (1 - fade), t, 1 - fade);
       else { trail.visible = false; tailLength = 0; }
     }
@@ -688,12 +727,28 @@ function createCourt(host, actorHost, coaches) {
       tile.position.z = u.home.z + (isLast ? 0.20 : 0) + hit * 0.38;
       tile.scale.setScalar((isLast ? 1.035 : 1) + hit * 0.105);
     });
+    players.forEach(function(p,i) {
+      p.standby(p.root,p.ground,p.focus,t,quick,(shot && shot.coach===i) || returning[i]!==undefined);
+    });
     renderer.render(scene, camera);
     actorRenderer.render(actors, flat);
   }
   requestAnimationFrame(animate);
 
   return {
+    resize: function () {
+      if (!host.clientWidth || !actorHost.clientHeight) return;
+      W=host.clientWidth; H=host.clientHeight; AW=actorHost.clientWidth; AH=actorHost.clientHeight;
+      if (renderer.domElement.clientWidth===W && renderer.domElement.clientHeight===H &&
+          actorRenderer.domElement.clientWidth===AW && actorRenderer.domElement.clientHeight===AH) return;
+      renderer.setSize(W,H);
+      actorRenderer.setSize(AW,AH);
+      camera.aspect=W/H;
+      camera.fov=Math.max(37, 2*Math.atan(H/(W*1.92))*180/Math.PI);
+      camera.updateProjectionMatrix();
+      flat.right=AW; flat.top=AH; flat.updateProjectionMatrix();
+      if (shot) aimShot(shot);
+    },
     /* drawn：已揭曉的號碼（依順序） */
     sync: function (drawn) {
       var last = drawn[drawn.length - 1];
@@ -706,23 +761,14 @@ function createCourt(host, actorHost, coaches) {
     },
     play: function (coachIndex, number, done) {
       var tile = tiles[number - 1];
-      // 先把教練擺到擊球那一格，量出拍頭在畫面上的位置，當作擊球點
-      var p = players[coachIndex];
-      place(p, spot(), p.model ? 0 : 0.95);
-      pose(p, 0, 2.8, 0.35, SMASH.hit);
-      var lift = smashLift(p);
-      place(p, spot(), (p.model ? 0 : 0.95) + lift);
-      p.root.updateMatrixWorld(true);
-      p.arm.userData.head.getWorldPosition(headPos);
-      var headPx = { x: headPos.x, y: headPos.y };
-      var hit = actorToCourt(headPx.x, headPx.y) || SPOT.clone().add(new THREE.Vector3(0.45, 3.5, 0));
       var to = tile.userData.home.clone().add(new THREE.Vector3(0, 0, 0.55));
       delete returning[coachIndex];
       landedOn = null;
       flow = flows[coaches[coachIndex].name] || flows["王"];
       trail.visible = false; tailLength = 0;
       aura.start(coachIndex, flow);
-      shot = { lift: lift, coach: coachIndex, number: number, done: done, hit: hit, to: to, headPx: headPx, from: slot(coachIndex), start: performance.now() };
+      shot = { coach: coachIndex, number: number, done: done, to: to, start: performance.now() };
+      aimShot(shot);
       // 橫幅與擊球定格共用同一段時間，收起橫幅的當幀就出球。
       if (!quick) shot.closeStrip = playCutIn(coachIndex, IN + LOAD, FREEZE);
       shot.backup = setTimeout(finish, IN + LOAD + FREEZE + FLY + 1500);   // 分頁在背景時動畫會暫停，仍要能結束
