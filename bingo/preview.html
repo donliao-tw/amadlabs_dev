@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-Hant">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -20,9 +20,9 @@ a {color:#b7d9ff}
 </style>
 <main>
 <header><h1>羽你 BINGO　殺球動畫</h1><button id="all">連播七位</button></header>
-<video controls muted playsinline preload="auto" src="clips/all.mp4"></video>
+<video controls muted playsinline preload="auto" src="clips/all.mp4?v=motion2"></video>
 <nav></nav>
-<footer><a id="file" href="clips/all.mp4">開啟合輯 MP4</a><a href="./">進入遊戲 →</a></footer>
+<footer><a id="file" href="clips/all.mp4?v=motion2">開啟合輯 MP4</a><a href="./">進入遊戲 →</a></footer>
 </main>
 <script src="coaches.js"></script>
 <script>
@@ -39,11 +39,11 @@ const buttons = COACHES.map((coach,i)=>{
 let current = -1;
 function show(i) {
   current = i;
-  file.href = "clips/"+(i<0?"all":i+1)+".mp4";
+  file.href = "clips/"+(i<0?"all":i+1)+".mp4?v=motion2";
   file.textContent = "開啟"+(i<0?"合輯":COACHES[i].name+"教練")+" MP4";
   if(video.src!==file.href) video.src=file.href;
   video.currentTime=0;
-  video.loop=i>=0 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  video.loop=false;
   video.play().catch(()=>{});
   all.setAttribute("aria-pressed",i<0);
   buttons.forEach((b,n)=>b.setAttribute("aria-pressed",n===i));
