@@ -69,7 +69,7 @@ function arenaHUD(scene, texture, offset, coaches) {
       m.material.dispose();
     }
     root.clear();
-    [".latest",".remain",".stages",".history","#progress","[data-act=full]","[data-act=menu]"].forEach(s=>panel(rect(s)));
+    [".latest",".remain",".stages",".history","#progress","#musicBtn","[data-act=full]","[data-act=menu]"].forEach(s=>panel(rect(s)));
     if(!tall)panel(rect(".history .label"),glass,.82,13,-610);
     panel(rect(".stage-badge"),green,.97,23);
     panel(rect(".need"),["#339789","#005d52","#023f39","#5bffc8"],.9,13,-550);

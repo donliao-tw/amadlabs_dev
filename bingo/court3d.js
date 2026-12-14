@@ -416,12 +416,11 @@ function createCourt(host, actorHost, coaches) {
     yaw.add(arm);
     return arm;
   }
-  // 跳殺動畫（模型的第 3 段）：rest 準備姿勢、from 開始拉拍、hit 擊球、end 落地
-  // 跳殺動畫（模型的第 3 段）的時間點，單位秒：
+  // 跳殺動畫的時間點，單位秒：
   //   rest 準備姿勢、from 開始拉拍、hit 拍頭揮到最高點（擊球）、end 收拍落地
   //   dir  出球方向（模型座標，度，0 = 正面）：揮拍擊球時拍頭的移動方向，和原動畫起跳的位移方向一致
   // 換動畫要重量，量法見 bingo-src/make_model.py 的說明
-  var SMASH = { clip: 2, rest: 0.05, from: 0.3, hit: 1.55, end: 2.0, dir: 80 };
+  var SMASH = { rest: 0.05, from: 0.3, hit: 1.55, end: 2.0, dir: 80 };
   /* 朝向修正（模型座標裡的水平角度，0 = +z）：
      rest  待命時臉的方向 → 轉成看鏡頭
      smash 出球方向 → 轉成朝向號碼牌（跳殺是側身動作，身體正面和出球方向差很多） */
@@ -466,11 +465,11 @@ function createCourt(host, actorHost, coaches) {
   var players = coaches.map(function (coach,index) {
     var root = new THREE.Group(), yaw = new THREE.Group();
     root.add(yaw);
-    var data = window.COACH_MODELS && window.buildCoachModel && (COACH_MODELS[coach.name] || COACH_MODELS["王"]); // 缺少模型時只借用王教練的 3D 動作
+    var data = window.COACH_MODELS && window.buildCoachModel && COACH_MODELS[coach.name];
     var art = window.COACH_ART && COACH_ART[coach.name], legs = [], arm, top = 2.45, model = null;
     if (data) {                                // 3D 模型：轉身、跳殺用模型自帶的動畫
       var m = buildCoachModel(data);
-      var smash = m.clips[SMASH.clip];
+      var smash = m.clips.find(c => c.name === "Smash");
       var walk = m.clips.filter(function (c) { return /walk/i.test(c.name); })[0];
       inPlace(smash);
       if (walk) inPlace(walk);

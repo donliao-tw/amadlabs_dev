@@ -77,7 +77,10 @@ def convert(path):
         chain.append({"t": n.get("translation", [0, 0, 0]), "r": n.get("rotation", [0, 0, 0, 1]), "s": n.get("scale", [1, 1, 1])})
 
     clips = []
-    for a in gltf.get("animations", []):
+    # 各教練匯出的動作順序不同，依名稱挑出遊戲會用到的兩段。
+    actions = {a["name"]: a for a in gltf["animations"]}
+    for key in ("Walking", "_01a27053_4c6d_7470_bd18_fb7099012536"):
+        a = actions[key]
         tracks = []
         for ch in a["channels"]:
             node = ch["target"].get("node")
@@ -89,7 +92,7 @@ def convert(path):
                 "times": b64(accessor(s["input"]).astype(np.float32)),
                 "values": b64(accessor(s["output"]).astype(np.float32)),
             })
-        clips.append({"name": a.get("name", ""), "tracks": tracks})
+        clips.append({"name": "Walking" if key == "Walking" else "Smash", "tracks": tracks})
 
     material = gltf["materials"][prim["material"]]
     texture = gltf["textures"][material["pbrMetallicRoughness"]["baseColorTexture"]["index"]]
@@ -110,8 +113,13 @@ def convert(path):
     }
 
 
+expected = set("王林陳蕭黃劉鄭")
+missing = expected - {f.stem for f in (HERE / "models").glob("*.glb")}
+if missing:
+    raise SystemExit(f"Missing coach GLBs: {missing}")
 models = {}
 for path in sorted((HERE / "models").glob("*.glb")):
+    if path.stem not in expected: continue
     models[path.stem] = convert(path)
     print(path.stem, [c["name"] for c in models[path.stem]["clips"]])
 OUT.write_text("/* 由 bingo-src/make_model.py 產生，勿手改 */\nvar COACH_MODELS = "

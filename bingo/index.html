@@ -180,7 +180,7 @@ table.log input { width: 90px; font-size: 22px; }
 #game.no3d .coach {align-items:center; font-size:36px}
 #game.no3d .slots {height:85px;}
 </style>
-<link rel="stylesheet" href="arena.css?v=arena1">
+<link rel="stylesheet" href="arena.css?v=seven1">
 </head>
 <body>
 
@@ -238,6 +238,7 @@ table.log input { width: 90px; font-size: 22px; }
       <div class="stage-badge" id="stageBadge"></div>
       <div class="label" id="progress"></div>
       <div class="spacer"></div>
+      <button class="small" id="musicBtn" data-act="music" aria-label="背景音樂" aria-pressed="false">♫</button>
       <button class="small" data-act="full">全螢幕</button>
       <button class="small" data-act="menu" title="主持人選單 (M)" aria-label="主持人選單">⋯</button>
     </header>
@@ -278,17 +279,18 @@ table.log input { width: 90px; font-size: 22px; }
 </div>
 <canvas id="confetti"></canvas>
 
+<audio id="rally" loop preload="none" src="rally.mp3"></audio>
 <script src="three.min.js"></script>
 <script src="coaches.js"></script>
 <script src="coach-art.js"></script>
-<script src="coach-models.js"></script>
+<script src="coach-models.js?v=seven1"></script>
 <script src="model3d.js"></script>
 <script src="cutin.js"></script>
 <script src="aura.js"></script>
-<script src="runaway.js?v=arena1"></script>
-<script src="digits.js?v=arena1"></script>
-<script src="arena.js?v=arena1"></script>
-<script src="court3d.js?v=arena1"></script>
+<script src="runaway.js?v=seven1"></script>
+<script src="digits.js?v=seven1"></script>
+<script src="arena.js?v=seven1"></script>
+<script src="court3d.js?v=seven1"></script>
 <script>
 "use strict";
 var KEY = "yuni-bingo-v1";
@@ -402,6 +404,7 @@ function render() {
   fit();
   if (S.phase === "playing") renderGame();
   if (S.phase === "ended") renderEnd();
+  syncMusic();
 }
 
 function renderGame() {
@@ -647,6 +650,7 @@ function randomInt(n) {
 }
 function draw(who) {
   if (S.phase !== "playing" || rolling || dialogKind || S.draws.length >= 25 || Date.now() < lockUntil) return;
+  syncMusic();
   var pool = [];
   for (var n = 1; n <= 25; n++) if (S.draws.indexOf(n) < 0) pool.push(n);
   var picked = pool[randomInt(pool.length)];
@@ -725,7 +729,32 @@ function showMenu() {
   $("dOk").onclick = closeDialog;
 }
 
+const music = $("rally"), musicBtn = $("musicBtn");
+music.volume = .24;
+let musicOn = true;
+try { musicOn = localStorage.getItem("bingo.music") !== "off"; } catch {}
+function musicStatus() {
+  const active = musicOn && !music.paused;
+  musicBtn.setAttribute("aria-pressed", String(active));
+  musicBtn.title = active ? "關閉背景音樂" : "播放背景音樂";
+}
+function syncMusic() {
+  if (!musicOn || S.phase !== "playing" || document.hidden) music.pause();
+  else if (music.paused) music.play().catch(musicStatus);
+  musicStatus();
+}
+function toggleMusic() {
+  musicOn = music.paused;
+  try { localStorage.setItem("bingo.music", musicOn ? "on" : "off"); } catch {}
+  syncMusic();
+}
+music.addEventListener("playing",musicStatus);
+music.addEventListener("pause",musicStatus);
+document.addEventListener("visibilitychange",syncMusic);
+window.addEventListener("pagehide",()=>music.pause());
+window.addEventListener("pageshow",syncMusic);
 var ACTIONS = {
+  music: toggleMusic,
   draw: function () { draw(); },
   coach: function (b) { draw(Number(b.dataset.i)); },
   menu: showMenu,
