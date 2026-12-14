@@ -74,10 +74,10 @@ h1.title { font-size: 48px; color: var(--ink); letter-spacing: 4px; display: fle
 .court { position: absolute; left: 322px; top: 78px; right: 322px; bottom: 268px; overflow: hidden; }
 .court canvas { display: block; }
 .board { width: 100%; height: 100%; padding: 20px; background:#103a41; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 12px; }
-.cell { border-radius: 16px; display: grid; place-items: center; font-size: 50px; font-weight: 900; background: linear-gradient(white,#e4f1ef); box-shadow: inset 0 -5px #8cb5b3; color: #123f42; }
-.cell.on { position: relative; background: linear-gradient(#218171,#125849); box-shadow: inset 0 -5px #0d4039; color: #fff; }
-.cell.on::after { content: "✓"; position: absolute; top: 3px; right: 10px; font-size: 24px; color: #9effca; }
-.cell.last { background: var(--pop); border-color: var(--pop); color: #fff; box-shadow: 0 0 0 6px var(--sun); animation: pulse 1.4s ease-in-out infinite; }
+.cell { display:grid;place-items:center;font-size:50px;font-weight:900;color:#fff5d7;text-shadow:0 4px #11263b }
+.cell.on {position:relative;color:#60eac4}
+.cell.on::after {content:"✓";position:absolute;top:3px;right:10px;font-size:24px;color:#9effca}
+.cell.last {color:#ffbb3d;animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse { 50% { transform: scale(1.07); } }
 
 .side { position: absolute; right: 32px; top: 78px; width: 274px; bottom: 268px; display: flex; flex-direction: column; gap: 16px; }
@@ -284,6 +284,7 @@ table.log input { width: 90px; font-size: 22px; }
 <script src="model3d.js"></script>
 <script src="cutin.js"></script>
 <script src="aura.js"></script>
+<script src="runaway.js"></script>
 <script src="court3d.js"></script>
 <script>
 "use strict";
@@ -664,6 +665,19 @@ function draw(who) {
   }
   if (court) { court.play(coach, picked, land); return; }
   playCutIn(coach, 0, 1500);
+  var runner;
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    var cell=$("board").children[picked-1], start=performance.now();
+    cell.style.visibility="hidden";
+    runner=createRunaway($("court"),picked,function(){
+      return {x:((picked-1)%5+.5)/5,y:(Math.floor((picked-1)/5)+.5)/5};
+    },2648,function(){cell.style.visibility="";});
+    (function run(){
+      if(!runner)return;
+      runner.render(performance.now()-start);
+      requestAnimationFrame(run);
+    })();
+  }
   var step = 0;              // 沒有 3D 時：數字滾動
   (function roll() {
     if (step < 22) {
@@ -673,6 +687,12 @@ function draw(who) {
       return;
     }
     land();
+    if(runner){
+      cell=$("board").children[picked-1];
+      cell.style.visibility="hidden";
+      runner.land();
+      runner=null;
+    }
   })();
 }
 function undo() {
