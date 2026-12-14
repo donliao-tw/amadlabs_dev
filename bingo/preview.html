@@ -34,7 +34,7 @@ header button {flex:none}
 <script>
 const stage = document.querySelector("main");
 function fit() {
-  stage.style.transform = "translate(-50%,-50%) scale(" + Math.min(innerWidth/1600,innerHeight/900) + ")";
+  stage.style.transform = "translate(-50%,-50%) scale(" + Math.min(document.documentElement.clientWidth / 1600, document.documentElement.clientHeight / 900) + ")";
 }
 fit();
 addEventListener("resize",fit);

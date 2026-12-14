@@ -744,7 +744,7 @@ $("startBtn").onclick = function () {
 };
 
 function fit() {
-  var k = Math.min(innerWidth / 1600, innerHeight / 900);
+  var k = Math.min(document.documentElement.clientWidth / 1600, document.documentElement.clientHeight / 900);
   $("stage").style.transform = "translate(-50%, -50%) scale(" + k + ")";
 }
 addEventListener("resize", fit);
