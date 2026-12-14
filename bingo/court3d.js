@@ -154,6 +154,7 @@ function createCourt(host, actorHost, coaches) {
   }
   function numberTexture(n, look) {
     return canvasTexture(256, 160, function (g) {
+      rounded(g, 6, 3, 244, 154, 34, "rgba(11, 43, 60, .76)");
       var tint = g.createLinearGradient(0, 0, 0, 150);
       tint.addColorStop(0, look[0]); tint.addColorStop(1, look[1]);
       g.font = "900 116px Arial, sans-serif";
