@@ -5,6 +5,12 @@
 function createGameSound(music,button,isPlaying){
   let ctx,noise,bus,timer,enabled=true;
   try { enabled=localStorage.getItem("bingo.music")!=="off"; } catch {}
+  const accent=new Audio("reveal.mp3");
+  accent.preload="auto";
+  accent.volume=.54;
+  let revealBuffer;
+  const bytes=location.protocol==="file:" ? null :
+    fetch(accent.src).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
   function status(){
     const active=enabled && (!!bus || !music.paused);
     button.setAttribute("aria-pressed",String(active));
@@ -12,6 +18,7 @@ function createGameSound(music,button,isPlaying){
   }
   function stop(){
     clearTimeout(timer);
+    accent.pause();
     if(bus){
       const end=ctx.currentTime+.025;
       bus.gain.setTargetAtTime(0,ctx.currentTime,.004);
@@ -37,6 +44,9 @@ function createGameSound(music,button,isPlaying){
     try {
       if(!ctx){
         ctx=new (window.AudioContext||window.webkitAudioContext)();
+        if(bytes)bytes.then(data=>{
+          if(data)ctx.decodeAudioData(data,buffer=>{revealBuffer=buffer},()=>{});
+        });
         noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
         const wave=noise.getChannelData(0);
         for(let i=0;i<wave.length;i++)wave[i]=Math.random()*2-1;
@@ -109,30 +119,25 @@ function createGameSound(music,button,isPlaying){
     play(t+d,.125,"noise",5400,800,.83);
     finish(strikeMs+1800);
   }
-  // The strip slides open in 130 ms. Land the metallic accent as the face appears.
+  // Start at the actual video reveal, even if the video took time to load.
   function reveal(){
     if(!bus || !enabled || document.hidden)return;
-    const t=ctx.currentTime, hit=t+.086, gain=bus.score.gain;
+    const t=ctx.currentTime, gain=bus.score.gain;
     gain.setValueAtTime(1,t);
-    gain.linearRampToValueAtTime(.19,t+.025);
-    gain.setValueAtTime(.19,t+.35);
-    gain.linearRampToValueAtTime(1,t+.94);
-    play(t,.17,"noise",620,8400,.72,.067);
-    play(t,.105,"triangle",392,2270,.22,.078);
-    play(hit,.085,"noise",8900,2600,.8,.001);
-    play(hit,.26,"sine",142,43,.49,.003);
-    // Inharmonic resonances, a beating pair and two short reflections.
-    const partials=[
-      [987.77,.43,1.58],[993,.19,1.34],[1587,.31,1.12],
-      [2423,.22,.83],[3796,.12,.44],[5810,.08,.24]
-    ];
-    for(const [freq,level,decay] of partials){
-      play(hit,decay,"sine",freq,freq*.997,level,.002);
-      if(freq<3000){
-        play(hit+.105,decay*.84,"sine",freq*.998,freq,.18*level,.012);
-        play(hit+.228,decay*.69,"sine",freq,freq*.996,.09*level,.018);
-      }
+    gain.linearRampToValueAtTime(.13,t+.015);
+    gain.setValueAtTime(.13,t+.5);
+    gain.linearRampToValueAtTime(1,t+.95);
+    if(!revealBuffer){
+      accent.currentTime=0;
+      accent.play().catch(()=>{});
+      return;
     }
+    const src=ctx.createBufferSource(), level=ctx.createGain();
+    src.buffer=revealBuffer;
+    level.gain.value=2.25;
+    src.connect(level).connect(bus);
+    bus.sources.push(src);
+    src.start(t);
   }
   document.addEventListener("coach-reveal",reveal);
   function impact(){
