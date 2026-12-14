@@ -180,6 +180,7 @@ table.log input { width: 90px; font-size: 22px; }
 #game.no3d .coach {align-items:center; font-size:36px}
 #game.no3d .slots {height:85px;}
 </style>
+<link rel="stylesheet" href="arena.css?v=arena1">
 </head>
 <body>
 
@@ -205,7 +206,7 @@ table.log input { width: 90px; font-size: 22px; }
     <svg class="deco" width="56" height="56" style="left:360px;top:150px;color:var(--sun)"><use href="#i-star"/></svg>
     <svg class="deco" width="44" height="44" style="right:370px;top:60px;color:var(--sun)"><use href="#i-star"/></svg>
     <svg class="deco" width="92" height="92" style="right:180px;bottom:26px"><use href="#i-gift"/></svg>
-    <h1>羽你 BINGO</h1>
+    <h1 data-logo="羽你 BINGO">羽你 BINGO</h1>
     <p class="tag">羽球後援會 感恩餐會</p>
 
     <div class="rules panel">
@@ -233,7 +234,7 @@ table.log input { width: 90px; font-size: 22px; }
   <!-- 遊戲 -->
   <section class="screen" id="game" hidden>
     <header>
-      <h1 class="title"><svg width="56" height="56"><use href="#i-shuttle"/></svg>羽你 BINGO</h1>
+      <h1 class="title" data-logo="羽你BINGO">羽你BINGO<span></span></h1>
       <div class="stage-badge" id="stageBadge"></div>
       <div class="label" id="progress"></div>
       <div class="spacer"></div>
@@ -284,8 +285,10 @@ table.log input { width: 90px; font-size: 22px; }
 <script src="model3d.js"></script>
 <script src="cutin.js"></script>
 <script src="aura.js"></script>
-<script src="runaway.js"></script>
-<script src="court3d.js"></script>
+<script src="runaway.js?v=arena1"></script>
+<script src="digits.js?v=arena1"></script>
+<script src="arena.js?v=arena1"></script>
+<script src="court3d.js?v=arena1"></script>
 <script>
 "use strict";
 var KEY = "yuni-bingo-v1";
@@ -407,7 +410,8 @@ function renderGame() {
   var cfg = S.config.stages[S.stage];
 
   $("stageBadge").textContent = STAGE_NAMES[S.stage];
-  $("progress").textContent = "已抽 " + shown.length + " / 25";
+  $("progress").innerHTML = "已抽 <b>" + shown.length + " / 25</b>";
+  $("ball").classList.toggle("waiting", rolling || !last);
   $("need").innerHTML = "本階段需要<b class='num'>" + cfg.lines + "</b>條線";
   if (!rolling) $("ball").textContent = last || "?";
 
@@ -441,6 +445,7 @@ function renderGame() {
   $("drawBtn").innerHTML = rolling ? "抽號中…" : full ? "號碼已抽完" : "抽下一號<kbd>空白鍵</kbd>";
   $("drawBtn").disabled = rolling || full;
   $("bingoBtn").disabled = rolling || !S.draws.length;
+  if (court) court.resize();
   document.querySelectorAll(".coach").forEach(function (b) { b.disabled = rolling || full; });
 }
 

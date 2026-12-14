@@ -2,8 +2,8 @@
    抽號時跳進球場，把羽球殺到號碼上。createCourt 失敗時回傳 null，主程式改用平面號碼表。
 
    兩層畫布共用同一個版面座標：
-   court  球場、號碼、羽球（透視鏡頭），裁在中間面板內
-   actors 只畫教練（平行投影，單位＝版面像素），蓋住整個下半部，才能從按鈕跳進球場 */
+   court  球場、號碼、羽球（透視鏡頭），延伸到整座場館
+   actors 教練、逃跑數字與資訊板（平行投影，單位＝版面像素） */
 "use strict";
 function createCourt(host, actorHost, coaches) {
   if (!window.THREE) return null;
@@ -12,8 +12,8 @@ function createCourt(host, actorHost, coaches) {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     actorRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   } catch (e) { return null; }
-  var W = 950, H = 548, AW = 1600, AH = 822;      // 版面像素
-  var ratio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  var W = 1600, H = 900, AW = 1600, AH = 900;      // 版面像素
+  var ratio = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
   renderer.setPixelRatio(ratio);
   renderer.setSize(W, H);
   host.appendChild(renderer.domElement);
@@ -21,10 +21,11 @@ function createCourt(host, actorHost, coaches) {
   actorRenderer.setSize(AW, AH);
   actorHost.appendChild(actorRenderer.domElement);
 
+  var projected = false;
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(37, W / H, 0.1, 100);
-  camera.position.set(0, 7, 13.5);
-  camera.lookAt(0, 3, -2);
+  camera.position.set(0, 7, 18);
+  camera.lookAt(0, 2.65, -2);
   camera.updateMatrixWorld();
   function lights(target) {
     target.add(new THREE.HemisphereLight(0xffffff, 0x9fb0c4, 2.2));
@@ -52,14 +53,26 @@ function createCourt(host, actorHost, coaches) {
 
   /* 球館：藍色地墊、灰色牆板與柱子、大窗、吸頂燈，彩旗留給餐會氣氛 */
   scene.background = new THREE.Color(0xdfe3e7);
-  var NET_Z = 1.95, COURT_W = 12.2, COURT_L = 15.6;
-  box(30, 0.2, 30, 0x3f72b5, 0, -0.12, -2);                          // 藍色 PU 地面
-  box(COURT_W + 1.6, 0.02, COURT_L + 1.6, 0x4a80c2, 0, -0.01, NET_Z); // 球場外圍緩衝區
+  var NET_Z = .05, COURT_W = 12.2, COURT_L = 19.4;
+  const surround=box(30, 0.2, 30, 0xffffff, 0, -0.12, -2);
+  surround.material.map=canvasTexture(512,512,g=>{
+    const glow=g.createRadialGradient(256,260,70,256,260,300);
+    glow.addColorStop(0,"#2588e5");glow.addColorStop(.52,"#1469ba");glow.addColorStop(.72,"#0a4c99");glow.addColorStop(1,"#123c74");
+    g.fillStyle=glow;g.fillRect(0,0,512,512);
+  });                          // 藍色 PU 地面
+  box(COURT_W + 1.6, 0.02, COURT_L + 1.6, 0x1d77c8, 0, -0.01, NET_Z); // 球場外圍緩衝區
 
   // 球場：綠底白線，比例照標準羽球場 (6.1 m × 13.4 m)
   var court = new THREE.Mesh(new THREE.PlaneGeometry(COURT_W, COURT_L), new THREE.MeshLambertMaterial({
     map: canvasTexture(610, 1340, function (g) {
-      g.fillStyle = "#2f8a5c"; g.fillRect(0, 0, 610, 1340);
+      const floor=g.createLinearGradient(0,0,0,1340);
+      floor.addColorStop(0,"#0f674f");floor.addColorStop(.32,"#159058");floor.addColorStop(.71,"#158954");floor.addColorStop(1,"#086653");
+      g.fillStyle = floor; g.fillRect(0, 0, 610, 1340);
+      for(const x of [78,305,532]){
+        const glint=g.createRadialGradient(x,840,0,x,840,255);
+        glint.addColorStop(0,"#cfffff30");glint.addColorStop(1,"#e1ffff00");
+        g.fillStyle=glint;g.fillRect(0,0,610,1340);
+      }
       g.strokeStyle = "#ffffff"; g.lineWidth = 8;
       function line(x1, y1, x2, y2) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
       g.strokeRect(4, 4, 602, 1332);                                   // 雙打邊線、底線
@@ -74,12 +87,12 @@ function createCourt(host, actorHost, coaches) {
   scene.add(court);
 
   // 牆：灰色牆板、深灰柱子、腰帶、上方大窗
-  var WALL = 0xd5d8dc, PILLAR = 0xb4b9bf, FRAME = 0xa3a9b0;
+  var WALL = 0xc8cddb, PILLAR = 0x788ba5, FRAME = 0x8696ad;
   var windowTex = canvasTexture(256, 256, function (g) {
     var sky = g.createLinearGradient(0, 0, 0, 256);
-    sky.addColorStop(0, "#f4f8fb"); sky.addColorStop(1, "#cfe0ec");
+    sky.addColorStop(0, "#bae6ff"); sky.addColorStop(.76,"#f5fffe"); sky.addColorStop(1, "#c6dcd7");
     g.fillStyle = sky; g.fillRect(0, 0, 256, 256);
-    g.fillStyle = "#7f868d";
+    g.fillStyle = "#77869b";
     [0, 84, 168, 248].forEach(function (x) { g.fillRect(x, 0, 8, 256); });
     [0, 124, 248].forEach(function (y) { g.fillRect(0, y, 256, 8); });
   });
@@ -109,26 +122,7 @@ function createCourt(host, actorHost, coaches) {
       scene.add(side);
     }
   });
-  // 天花板與吸頂燈
-  box(30, 0.3, 30, 0xe9ecef, 0, 12.8, -2);
-  var lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  [-6, 0, 6].forEach(function (lx) {
-    [-8, -3, 2].forEach(function (lz) {
-      var lamp = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 1.6), lampMat);
-      lamp.position.set(lx, 12.62, lz);
-      scene.add(lamp);
-    });
-  });
-  // 三角彩旗，掛在後牆上方
-  var FLAGS = [0xd8492b, 0xefb23c, 0x1d5c4a, 0xffffff];
-  for (var fi = 0; fi < 29; fi++) {
-    var flag = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.55, 3), mat(FLAGS[fi % 4]));
-    var fx = -10.5 + fi * 0.75;
-    flag.position.set(fx, 9.6 + Math.pow((((fx + 10.5) % 7) - 3.5) / 3.5, 2) * 0.5, BACK + 0.6);
-    flag.rotation.x = Math.PI;
-    flag.scale.z = 0.2;
-    scene.add(flag);
-  }
+  arenaLights(scene,box,canvasTexture);
 
   // 球網：藍色網柱＋配重底座、黑色網目、白色網帶
   var NET_H = 1.45, NET_W = COURT_W + 0.6;
@@ -148,23 +142,24 @@ function createCourt(host, actorHost, coaches) {
   net.position.set(0, NET_H - 0.4, NET_Z);
   scene.add(net);
 
-  var LOOK = { off: ["#ffffff","#fff3ca","#122943"], on: ["#a7ffe2","#43d2bd","#144a50"], last: ["#fff363","#ff872b","#9e2715"] };
+  var LOOK = { off: "#ffffff", on: "#a7ffe2", last: "#fff363" };
   function rounded(g, x, y, w, h, radius, color) {
     g.beginPath(); g.roundRect(x, y, w, h, radius); g.fillStyle = color; g.fill();
   }
-  function numberTexture(n, look) {
+  function numberTexture(look) {
     return canvasTexture(256, 160, function (g) {
-      rounded(g, 6, 3, 244, 154, 34, "rgba(11, 43, 60, .76)");
-      var tint = g.createLinearGradient(0, 0, 0, 150);
-      tint.addColorStop(0, look[0]); tint.addColorStop(1, look[1]);
-      g.font = "900 116px Arial, sans-serif";
-      g.textAlign = "center"; g.textBaseline = "middle";
-      g.lineJoin = "round";
-      g.strokeStyle = look[2]; g.lineWidth=17;
-      g.strokeText(String(n),128,89);
-      g.strokeText(String(n),128,82);
-      g.fillStyle=tint;
-      g.fillText(String(n),128,82);
+      const hot=look===LOOK.last,used=look===LOOK.on;
+      const edge=hot?"#ffcb55":used?"#69ffbe":"#70ffff";
+      const glass=g.createLinearGradient(0,0,0,160);
+      glass.addColorStop(0,hot?"#ff9c3c":used?"#1f907f":"#359bdf");
+      glass.addColorStop(.55,hot?"#e9461b":used?"#075a59":"#095599");
+      glass.addColorStop(1,hot?"#aa3027":used?"#0a7974":"#1276b9");
+      g.shadowColor=edge;g.shadowBlur=12;
+      g.globalAlpha=.73;rounded(g,10,9,236,142,27,glass);g.globalAlpha=1;
+      g.lineWidth=5;g.strokeStyle=edge;g.stroke();
+      g.lineWidth=2;g.strokeStyle="#caffff";g.stroke();
+      g.fillStyle="white";g.fillRect(39,8,41,4);g.fillRect(163,149,44,4);
+      g.shadowBlur=0;g.strokeStyle="#144a50";
       if (look === LOOK.on) {
         g.lineCap="round";
         g.beginPath(); g.moveTo(208, 32); g.lineTo(218, 42); g.lineTo(239, 17);
@@ -172,20 +167,38 @@ function createCourt(host, actorHost, coaches) {
       }
     });
   }
+  const digits=makeDigits();
+  const edgeMaterial=new THREE.MeshBasicMaterial({color:0x0c466d,transparent:true,depthTest:false,depthWrite:false});
+  const faces={};
+  const textures={};
+  for(const k of Object.keys(LOOK)){
+    faces[k]=new THREE.MeshBasicMaterial({color:LOOK[k],transparent:true,depthTest:false,depthWrite:false});
+    textures[k]=numberTexture(LOOK[k]);
+  }
   var tiles = [];
   var TILT = -0.14;
   var tileGeo = new THREE.PlaneGeometry(2.22,1.37);
+  const outline = new THREE.Shape();
+  outline.moveTo(-.84,-.6);outline.lineTo(.84,-.6);outline.quadraticCurveTo(1.01,-.6,1.01,-.42);
+  outline.lineTo(1.01,.42);outline.quadraticCurveTo(1.01,.6,.84,.6);
+  outline.lineTo(-.84,.6);outline.quadraticCurveTo(-1.01,.6,-1.01,.42);
+  outline.lineTo(-1.01,-.42);outline.quadraticCurveTo(-1.01,-.6,-.84,-.6);
+  const slab=new THREE.ExtrudeGeometry(outline,{depth:.09,bevelSize:.035,bevelThickness:.036,bevelSegments:3});
+  const acrylic=new THREE.MeshPhongMaterial({color:0x12b8ff,emissive:0x00557b,transparent:true,opacity:.36,depthWrite:false,depthTest:false});
   for (var n = 1; n <= 25; n++) {
-    var textures = {};
-    Object.keys(LOOK).forEach(function (k) { textures[k] = numberTexture(n, LOOK[k]); });
-    var top = new THREE.MeshBasicMaterial({ map: textures.off, transparent:true, depthWrite:false });
+    var top = new THREE.MeshBasicMaterial({ map: textures.off, transparent:true, depthWrite:false,depthTest:false });
     var tile = new THREE.Mesh(tileGeo,top);
-    var col = (n - 1) % 5 - 2, row = Math.floor((n - 1) / 5);
-    var offset = (2-row)*1.59;
-    var home = new THREE.Vector3(col*3.14,4.22+offset*Math.cos(TILT),-4.1+offset*Math.sin(TILT));
-    tile.position.copy(home);
+    var home = new THREE.Vector3();
+    var body=new THREE.Mesh(slab,acrylic);
+    body.position.z=-.145;
+    tile.add(body);
+    const glyph=digits(n,faces.off,edgeMaterial);
+    glyph.position.z=.04;glyph.scale.setScalar(.009);
+    glyph.children.forEach(m=>m.renderOrder=2);
+    tile.add(glyph);
+    tile.renderOrder=1;
     tile.rotation.x=TILT;
-    tile.userData = { textures: textures, top: top, state: "off", home: home };
+    tile.userData = { glyph: glyph, top: top, state: "off", home: home };
     scene.add(tile);
     tiles.push(tile);
   }
@@ -448,6 +461,7 @@ function createCourt(host, actorHost, coaches) {
     fade.addColorStop(0,"#122e2bd9");fade.addColorStop(.42,"#163a3970");fade.addColorStop(1,"#18372f00");
     g.fillStyle=fade;g.fillRect(0,0,160,160);
   });
+  const syncHUD=arenaHUD(actors,canvasTexture,offsetIn,coaches);
   var ZOOM = 1.20;
   var players = coaches.map(function (coach,index) {
     var root = new THREE.Group(), yaw = new THREE.Group();
@@ -499,7 +513,7 @@ function createCourt(host, actorHost, coaches) {
   });
 
   /* 版面座標：待命位置＝各教練按鈕；場上位置＝透視鏡頭投影 */
-  var SPOT = new THREE.Vector3(0, 0, 2.2);
+  var SPOT = new THREE.Vector3(0, 0, 1.1);
   function offsetIn(el) {                    // 相對於 #stage 的位置，不受整體縮放影響
     var x = 0, y = 0;
     for (; el && el.id !== "stage"; el = el.offsetParent) { x += el.offsetLeft + el.clientLeft; y += el.offsetTop + el.clientTop; }
@@ -507,13 +521,13 @@ function createCourt(host, actorHost, coaches) {
   }
   function slot(i, focus) {
     var el = players[i].button, o = offsetIn(el), a = offsetIn(actorHost);
-    return { x: o.x - a.x + el.clientWidth / 2, y: o.y - a.y + el.clientHeight - 43, s: 62 * (1 + (ZOOM - 1) * focus) };
+    return { x: o.x - a.x + el.clientWidth / 2, y: o.y - a.y + el.clientHeight - 43, s: (AW===1000 ? 61 : 51) * (1 + (ZOOM - 1) * focus) };
   }
   function spot() {
     var p = SPOT.clone().project(camera), o = offsetIn(host), a = offsetIn(actorHost);
     var depth = -SPOT.clone().applyMatrix4(camera.matrixWorldInverse).z;
     var focal = H / 2 / Math.tan(camera.fov * Math.PI / 360);
-    return { x: o.x - a.x + (p.x + 1) / 2 * W, y: o.y - a.y + (1 - p.y) / 2 * H, s: Math.min(focal / depth * 1.5, 108) * ZOOM };
+    return { x: o.x - a.x + (p.x + 1) / 2 * W, y: o.y - a.y + (1 - p.y) / 2 * H, s: Math.min(focal / depth * 1.34, 100) * ZOOM };
   }
   /* lift：離地高度（世界單位） */
   function place(player, at, lift) {
@@ -632,7 +646,7 @@ function createCourt(host, actorHost, coaches) {
     var headPx = { x: headPos.x, y: headPos.y };
     var hit = actorToCourt(headPx.x, headPx.y) || SPOT.clone().add(new THREE.Vector3(0.45, 3.5, 0));
     if (s.runner) {
-      var dest = s.runner.target;
+      var dest = s.runner.destination();
       ndc.set(dest.x*2-1,1-dest.y*2);
       courtRay.setFromCamera(ndc,camera);
       courtRay.ray.at((-3-camera.position.z)/courtRay.ray.direction.z,s.to);
@@ -728,7 +742,7 @@ function createCourt(host, actorHost, coaches) {
       var u = tile.userData, isLast = u.state === "last";
       var hit = tile === landedOn && since >= 0 && since < 1 ? Math.sin(since * Math.PI) : 0;
       tile.position.z = u.home.z + (isLast ? 0.20 : 0) + hit * 0.38;
-      tile.scale.setScalar((isLast ? 1.035 : 1) + hit * 0.105);
+      tile.scale.setScalar((u.size || 1)*((isLast ? 1.035 : 1) + hit * 0.105));
     });
     players.forEach(function(p,i) {
       p.standby(p,t,quick,(shot && shot.coach===i) || returning[i]!==undefined);
@@ -742,13 +756,31 @@ function createCourt(host, actorHost, coaches) {
     resize: function () {
       if (!host.clientWidth || !actorHost.clientHeight) return;
       W=host.clientWidth; H=host.clientHeight; AW=actorHost.clientWidth; AH=actorHost.clientHeight;
-      if (renderer.domElement.clientWidth===W && renderer.domElement.clientHeight===H &&
+      syncHUD(AW,AH);
+      if (projected && renderer.domElement.clientWidth===W && renderer.domElement.clientHeight===H &&
           actorRenderer.domElement.clientWidth===AW && actorRenderer.domElement.clientHeight===AH) return;
+      projected=true;
       renderer.setSize(W,H);
       actorRenderer.setSize(AW,AH);
       camera.aspect=W/H;
-      camera.fov=Math.max(37, 2*Math.atan(H/(W*1.92))*180/Math.PI);
+      const portrait=AW===1000;
+      camera.fov=2*Math.atan(H/(W*(portrait ? 1.68 : 1.43)))*180/Math.PI;
+      // 將球網固定在第五排下方，避免直向手機的球網與號碼重疊。
+      const netLine=portrait ? .652 : .607;
+      const tilt=Math.atan2(7-NET_H,18-NET_Z)-Math.atan((netLine-.5)*2*Math.tan(camera.fov*Math.PI/360));
+      camera.rotation.x=-tilt;
+      camera.updateMatrixWorld();
       camera.updateProjectionMatrix();
+      tiles.forEach((tile,i)=>{
+        const col=i%5-2,row=Math.floor(i/5);
+        ndc.set(col*(portrait ? .352 : .175),1-2*((portrait ? .208 : .258)+row*(portrait ? .091 : .074)));
+        courtRay.setFromCamera(ndc,camera);
+        const home=tile.userData.home;
+        courtRay.ray.at((-4-camera.position.z)/courtRay.ray.direction.z,home);
+        tile.position.copy(home);
+        const depth=-home.clone().applyMatrix4(camera.matrixWorldInverse).z;
+        tile.userData.size=Math.min(W*(portrait ? .145 : .066)/2.22,H*(portrait ? .084 : .071)/1.37)*2*Math.tan(camera.fov*Math.PI/360)*depth/H;
+      });
       flat.right=AW; flat.top=AH; flat.updateProjectionMatrix();
       if (shot) aimShot(shot);
     },
@@ -759,7 +791,8 @@ function createCourt(host, actorHost, coaches) {
         var n = i + 1, state = n === last ? "last" : drawn.indexOf(n) >= 0 ? "on" : "off";
         if (tile.userData.state === state) return;
         tile.userData.state = state;
-        tile.userData.top.map = tile.userData.textures[state];
+        tile.userData.top.map = textures[state];
+        tile.userData.glyph.children.forEach(m=>m.material[0]=faces[state]);
       });
     },
     play: function (coachIndex, number, done) {
@@ -776,7 +809,7 @@ function createCourt(host, actorHost, coaches) {
         shot.runner=createRunaway(host,number,function(){
           var pt=tile.userData.home.clone().project(camera);
           return {x:(pt.x+1)/2,y:(1-pt.y)/2};
-        },IMPACT,function(){tile.visible=true;});
+        },IMPACT,function(){tile.visible=true;},numberActor(actors,number,digits,()=>AH));
       }
       aimShot(shot);
       // 橫幅收起後繼續聚氣半秒，數字一路跑到命中。
