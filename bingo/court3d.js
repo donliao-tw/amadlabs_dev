@@ -794,7 +794,7 @@ function createCourt(host, actorHost, coaches) {
         tile.userData.glyph.children.forEach(m=>m.material[0]=faces[state]);
       });
     },
-    play: function (coachIndex, number, done) {
+    play: function (coachIndex, number, done, onStart) {
       var tile = tiles[number - 1];
       var to = tile.userData.home.clone().add(new THREE.Vector3(0, 0, 0.55));
       delete returning[coachIndex];
@@ -810,6 +810,7 @@ function createCourt(host, actorHost, coaches) {
           return {x:(pt.x+1)/2,y:(1-pt.y)/2};
         },IMPACT,function(){tile.visible=true;},numberActor(actors,number,digits,()=>AH));
       }
+      if(onStart)onStart(STRIKE);
       aimShot(shot);
       // 橫幅收起後繼續聚氣半秒，數字一路跑到命中。
       if (!quick) shot.closeStrip = playCutIn(coachIndex, IN + LOAD, STRIP);
