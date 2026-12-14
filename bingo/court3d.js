@@ -327,6 +327,10 @@ function createCourt(host, actorHost, coaches) {
   /* 教練層 */
   var actors = new THREE.Scene();
   lights(actors);
+  // 只替教練層補光，從鏡頭方向略偏下照亮眉骨和下巴陰影。
+  var faceFill = new THREE.DirectionalLight(0xfff3e7, 1.28);
+  faceFill.position.set(-1, -1.3, 8);
+  actors.add(faceFill);
   var flat = new THREE.OrthographicCamera(0, AW, AH, 0, -2000, 2000);   // 原點左下，單位像素
   function actorBox(w, h, d, color, x, y, z, parent) { return box(w, h, d, color, x, y, z, parent); }
   function nameTag(coach) {
@@ -567,13 +571,13 @@ function createCourt(host, actorHost, coaches) {
 
   var aura = createCoachAura(actors);
   var center = new THREE.Vector3();
-  // 以擊球姿勢的髖部量出舞台中央，模型和球拍共用同一個位移。
-  function centerLift(player) {
+  // 髖部在舞台中央再往上半個身高，拍頭和羽球共用這個位移。
+  function smashLift(player) {
     if (quick) return 0;
     var s = player.root.scale.x;
     if (player.model) player.model.bones.Hips.getWorldPosition(center);
     else center.copy(player.root.position).y += BODY_H * s / 2;
-    return (AH - (document.getElementById("stage").clientHeight / 2 - offsetIn(actorHost).y) - center.y) / s;
+    return (AH - (document.getElementById("stage").clientHeight / 2 - offsetIn(actorHost).y) - center.y) / s + BODY_H / 2;
   }
   function takeoff(a) {
     var f = Math.max(0, (a - 0.66) / 0.34);
@@ -706,7 +710,7 @@ function createCourt(host, actorHost, coaches) {
       var p = players[coachIndex];
       place(p, spot(), p.model ? 0 : 0.95);
       pose(p, 0, 2.8, 0.35, SMASH.hit);
-      var lift = centerLift(p);
+      var lift = smashLift(p);
       place(p, spot(), (p.model ? 0 : 0.95) + lift);
       p.root.updateMatrixWorld(true);
       p.arm.userData.head.getWorldPosition(headPos);
