@@ -2,7 +2,7 @@
 
 /* 骨架投影成發光區域。距離以模型單位量測，氣流從四肢和軀幹向外飄散。
    每次抽號換一組亂數起點，同一段演出沿著時間連續取樣。 */
-function createCoachAura(actors) {
+function createCoachAura(actors, standby) {
   const joints = ["Hips","Spine2","Head","LeftForeArm","LeftHand","RightForeArm",
     "RightHand","LeftLeg","LeftFoot","RightLeg","RightFoot"];
   const points = joints.map(() => new THREE.Vector2());
@@ -110,8 +110,8 @@ function createCoachAura(actors) {
   plane.visible=false;
   actors.add(plane);
   // 背光跟著身體走，也照亮模型本身的頭髮和衣袖。
-  const rim = new THREE.PointLight(0xffffff, 0, 340, 2);
-  actors.add(rim);
+  const rim = standby ? null : new THREE.PointLight(0xffffff, 0, 340, 2);
+  if(rim) actors.add(rim);
 
   // 較輕的碎光在氣流外緣脫離，各教練有不同的軌跡、形狀。
   const sparks = new THREE.BufferGeometry();
@@ -166,7 +166,7 @@ function createCoachAura(actors) {
   return {
     start(index, palette) {
       uniforms.kind.value=index;
-      rim.color.setHex(palette[1]);
+      if(rim) rim.color.setHex(palette[1]);
       uniforms.tint.value.setHex(palette[0]);
       uniforms.light.value.setHex(palette[1]);
       uniforms.seed.value=Math.random()*100;
@@ -180,8 +180,8 @@ function createCoachAura(actors) {
       else position.copy(player.root.position).y+=scale;
       plane.position.set(position.x,position.y,-200);
       plane.scale.setScalar(scale);
-      rim.position.set(plane.position.x-65,plane.position.y+88,player.root.position.z-72);
-      rim.intensity=opacity*(10500+2100*Math.sin(elapsed*.016));
+      if(rim) rim.position.set(plane.position.x-65,plane.position.y+88,player.root.position.z-72);
+      if(rim) rim.intensity=opacity*(10500+2100*Math.sin(elapsed*.016));
       joints.forEach((name,i)=>{
         if(bones && bones[name]){
           bones[name].getWorldPosition(position);
@@ -191,62 +191,28 @@ function createCoachAura(actors) {
       uniforms.power.value=opacity;
       uniforms.clock.value=elapsed/1000;
     },
-    hide(){plane.visible=false;rim.intensity=0}
+    hide(){plane.visible=false;if(rim) rim.intensity=0}
   };
 }
 
-// 待機效果使用簡單的半透明流線，跟著腳底縮放，不需要逐幀重繪貼圖。
-function createStandby(actors, coach, index, shadowMap) {
+// 待機沿用聚氣的骨架、氣流及碎光，僅出場時開啟背光。
+function createStandby(actors, palette, index, shadowMap) {
+  const idleAura = createCoachAura(actors, true);
+  idleAura.start(index, palette);
   const shadow = new THREE.Sprite(new THREE.SpriteMaterial({
     map:shadowMap, transparent:true, depthWrite:false
   }));
   shadow.renderOrder=-3;
   actors.add(shadow);
-  const breeze = new THREE.Mesh(new THREE.PlaneGeometry(2.4,2.8),new THREE.ShaderMaterial({
-    transparent:true, depthWrite:false,
-    uniforms:{time:{value:0},intensity:{value:0},tint:{value:new THREE.Color(coach.color)},light:{value:new THREE.Color(coach.light)}},
-    vertexShader:`
-      varying vec2 p;
-      void main(){
-        p=position.xy;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`
-      varying vec2 p;
-      uniform float time,intensity;
-      uniform vec3 tint,light;
-      void main(){
-        float u=p.y+1.17;
-        float edge=smoothstep(.0,.35,u)*(1.-smoothstep(1.6,2.42,u));
-        float haze=exp(-dot(p*vec2(2.,1.),p*vec2(2.,1.)));
-        float glow=0.;
-        for(int i=0;i<3;i++){
-          float phase=float(i)*2.094-time*2.3+u*3.55;
-          float radius=.58+.11*sin(u*4.+time+float(i))+.055*sin(u*7.-time*1.5);
-          float d=abs(p.x-radius*sin(phase));
-          float line=exp(-d*34.)+.21*exp(-d*7.);
-          glow+=line*pow(.52+.48*sin(phase+time*3.1),2.);
-        }
-        vec3 col=mix(tint,light,clamp(glow*.85+.24,0.,1.));
-        gl_FragColor=vec4(col,edge*intensity*(.26*haze+.73*glow));
-        #include <colorspace_fragment>
-      }`
-  }));
-  breeze.renderOrder=-2;
-  actors.add(breeze);
-  return function (root,ground,hover,t,still,active){
+  return function (player,t,still,active){
+    const {root,ground} = player;
     const s=root.scale.x;
     const distance=Math.max(0,root.position.y-ground);
     const scale=s*(1+.34*Math.min(1,distance/150));
     shadow.position.set(root.position.x,ground-1,-260);
     shadow.scale.set(1.65*scale,.40*scale,1);
     shadow.material.opacity=.75/(1+distance/130);
-    breeze.visible=!active && !still;
-    if(!breeze.visible)return;
-    breeze.position.set(root.position.x,root.position.y+1.06*s,-180);
-    breeze.scale.setScalar(s);
-    breeze.material.uniforms.time.value=t*.001+index*1.64;
-    breeze.material.uniforms.intensity.value=.64+.35*hover;
+    idleAura.update(player,t,active || still ? 0 : .32);
   };
 }
 

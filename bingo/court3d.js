@@ -506,7 +506,7 @@ function createCourt(host, actorHost, coaches) {
     actors.add(root);
     return { root: root, yaw: yaw, arm: arm, legs: legs, tag: tag,
       button: document.querySelector(".coach[data-i='"+index+"']"), focus:0,
-      standby:createStandby(actors, coach, index, shadowMap), flat: !!art && !model, model: model };
+      standby:createStandby(actors, flows[coach.name], index, shadowMap), flat: !!art && !model, model: model };
   });
 
   /* 版面座標：待命位置＝各教練按鈕；場上位置＝透視鏡頭投影 */
@@ -728,7 +728,7 @@ function createCourt(host, actorHost, coaches) {
       tile.scale.setScalar((isLast ? 1.035 : 1) + hit * 0.105);
     });
     players.forEach(function(p,i) {
-      p.standby(p.root,p.ground,p.focus,t,quick,(shot && shot.coach===i) || returning[i]!==undefined);
+      p.standby(p,t,quick,(shot && shot.coach===i) || returning[i]!==undefined);
     });
     renderer.render(scene, camera);
     actorRenderer.render(actors, flat);
