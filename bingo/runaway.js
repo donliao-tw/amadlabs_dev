@@ -1,40 +1,51 @@
 "use strict";
 
-// 座標以球場寬高為單位，數字和羽球共用同一個命中點。
+// 逃跑使用全舞台座標，原位和擊球落點則由球場座標換算。
 function createRunaway(host, number, home, duration, dismiss, model) {
   const canvas=document.createElement("canvas");
   canvas.width=canvas.height=352;
   canvas.style.cssText="position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0";
   canvas.setAttribute("aria-hidden","true");
-  host.appendChild(canvas);
+  const stage=host.parentElement;
+  stage.appendChild(canvas);
   const g=canvas.getContext("2d"), ink="#11263b", tau=Math.PI*2;
   const clamp=x=>Math.min(1,Math.max(0,x));
   const ease=x=>x*x*(3-2*x);
   const lerp=(a,b,u)=>a+(b-a)*u;
-  const arena=host.querySelector("canvas:not([aria-hidden])");
-  function bounds(){
-    if(!arena)return [0,0,1,1];
-    return host.clientWidth===1000?[.04,.1,.92,.69]:[.198,.12,.604,.615];
+  function onStage(point){
+    return {
+      x:(host.offsetLeft+host.clientLeft+point.x*host.clientWidth)/stage.clientWidth,
+      y:(host.offsetTop+host.clientTop+point.y*host.clientHeight)/stage.clientHeight
+    };
   }
   function route(point){
-    const [x,y,w,h]=bounds();
-    return {x:x+w*point.x,y:y+h*point.y};
+    const padX=95/stage.clientWidth,padY=123/stage.clientHeight;
+    return {x:lerp(padX,1-padX,point.x),y:lerp(padY,1-padY,point.y)};
   }
-  const points=[home()];
   const runAt=1150;
   const hops=Math.round((duration-runAt)/500);
-  for(let i=1;i<=hops;i++){
+  const points=[onStage(home())];
+  const leftFirst=Math.random()<.5;
+  // 先衝向隨機一側，途中跑到前場和上方，再從另一邊折返。
+  for(let i=1;i<hops;i++){
     const prev=points[i-1];
     let x,y;
     for(let attempt=0;attempt<16;attempt++){
-      x=.15+Math.random()*.7;
-      y=.225+Math.random()*.54;
-      if(i===hops)x=prev.x > .5 ? .16+Math.random()*.09:.75+Math.random()*.09;
-      if(Math.hypot(x-prev.x,y-prev.y)>=.36)break;
+      x=Math.random();y=Math.random();
+      if(i===1 || i===hops-1){
+        const edge=Math.random()*.105;
+        x=(i===1)===leftFirst ? edge : 1-edge;
+      }
+      if(i===2)y=.84+.16*Math.random();
+      if(i===4)y=.16*Math.random();
+      const distance=Math.hypot(x-prev.x,y-prev.y);
+      if(distance>.36 && distance<.94)break;
     }
     points.push({x,y});
   }
-  const target=points[hops];
+  // 最後一步回到看得見羽球的範圍，避免在手機下方資訊板內命中。
+  const target={x:leftFirst ? .23+Math.random()*.17 : .60+Math.random()*.17,
+                y:.27+Math.random()*.39};
   let alive=true;
   function close(){
     if(!alive)return;
@@ -184,23 +195,24 @@ function createRunaway(host, number, home, duration, dismiss, model) {
     g.globalAlpha=1;
   }
   function render(t,after=-1){
-    const origin=home(),end=route(target);
-    points[0]=origin;
+    const origin=onStage(home()),end=onStage(target);
+
     const step=clamp((t-runAt)/(duration-runAt))*hops;
-    const i=Math.min(hops-1,Math.floor(step)), a=i?route(points[i]):origin, b=route(points[i+1]);
+    const i=Math.min(hops-1,Math.floor(step)), a=i?route(points[i]):origin, b=i===hops-1?end:route(points[i+1]);
     const f=step-i,u=.6*f+.4*ease(f);
     const back=clamp((after-280)/1120), v=ease(back);
     const dir=b.x>a.x?1:-1;
-    let x=lerp(a.x,b.x,u), y=lerp(a.y,b.y,u)-.049*Math.sin(Math.PI*f);
+    let x=lerp(a.x,b.x,u), y=lerp(a.y,b.y,u)-Math.min(.049,45/stage.clientHeight)*Math.sin(Math.PI*f);
     let scale=.58+.42*ease(clamp(t/640))-.065*Math.sin(Math.PI*clamp((t-960)/190));
     if(after>=0){
       x=lerp(end.x,origin.x,v)+.035*Math.sin(back*12)*Math.sin(back*Math.PI);
       y=lerp(end.y,origin.y,v)-.08*Math.sin(Math.PI*v)+.012*Math.sin(after*.017)*(1-v);
       scale=1+.23*Math.sin(Math.PI*clamp(after/240))-.43*v;
     }else y+=.007*Math.sin(t*.048)*Math.sin(f*Math.PI);
-    const w=host.clientWidth,h=host.clientHeight,s=Math.min(w*.00107,h*.00155,arena?1.04:2)*scale;
+    const w=stage.clientWidth,h=stage.clientHeight,s=Math.min(host.clientWidth*.00107,host.clientHeight*.00155,1.04)*scale;
     // Keep the eyes of the first row inside the court during the reveal.
     if(after<0 && i===0)y+=Math.max(0,100*s/h-origin.y)*(1-u);
+    if(after<0 && step>0 && step<hops)y=Math.max(y,100*s/h);
     canvas.style.transform="translate("+(x*w-176*s)+"px,"+(y*h-176*s)+"px) scale("+s+")";
     const appear=ease(clamp((t-50)/450))*clamp((1-back)*4);
     if(model)model.move(x*w,y*h,s,t,after,dir,appear,ease(clamp((t-450)/450)),ease(clamp((t-runAt)/115)));
@@ -216,5 +228,5 @@ function createRunaway(host, number, home, duration, dismiss, model) {
     }
     drift(start);
   }
-  return {destination:()=>route(target),render,land};
+  return {destination:()=>target,render,land};
 }
