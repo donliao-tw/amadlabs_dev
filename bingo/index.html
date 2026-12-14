@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>羽你 BINGO｜互動賓果抽號遊戲</title>
+<link rel="icon" href="data:,">
+<style>
+/* 不連任何外部網站：整個 bingo 資料夾帶走，沒網路時雙擊 index.html 即可玩。 */
+:root {
+  --paper: #f7f0e1;
+  --card: #fdf9ef;
+  --ink: #1d5c4a;      /* 主色：球場墨綠 */
+  --ink-soft: #cfdccf;
+  --pop: #d8492b;      /* 只給「最新號碼」與 BINGO */
+  --sun: #efb23c;
+  --text: #2c2a24;
+  --muted: #6f6a5c;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: var(--paper); }
+body {
+  color: var(--text);
+  font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Heiti TC", sans-serif;
+}
+/* 固定 1600×900 (16:9) 版面，再整個縮放到視窗大小，投影時比例不會跑掉 */
+#stage {
+  position: absolute; left: 50%; top: 50%;
+  width: 1600px; height: 900px;
+  transform-origin: center;
+}
+.num { font-family: "Arial Rounded MT Bold", "Arial Black", Arial, sans-serif; font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; color: inherit; }
+button {
+  cursor: pointer; border: 3px solid var(--ink); background: var(--card); color: var(--ink);
+  border-radius: 14px; font-weight: 700; font-size: 22px; padding: 10px 22px; white-space: nowrap;
+}
+button:hover:not(:disabled) { background: #e9eee3; }
+button:disabled { opacity: .35; cursor: default; }
+button.primary { background: var(--ink); color: #fff; }
+button.primary:hover:not(:disabled) { background: #174a3c; }
+button.pop { background: var(--pop); border-color: var(--pop); color: #fff; }
+button.pop:hover:not(:disabled) { background: #bf3d22; }
+button.small { font-size: 18px; padding: 6px 14px; border-width: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px solid var(--sun); outline-offset: 2px; }
+
+.screen { position: absolute; inset: 0; }
+.panel { background: var(--card); border: 3px solid var(--ink); border-radius: 22px; box-shadow: 8px 8px 0 var(--ink-soft); }
+.deco { position: absolute; color: var(--ink); pointer-events: none; }
+
+/* ---------- 頂列 ---------- */
+header { position: absolute; left: 32px; right: 32px; top: 18px; height: 70px; display: flex; align-items: center; gap: 24px; }
+h1.title { font-size: 48px; color: var(--ink); letter-spacing: 4px; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.stage-badge { background: var(--ink); color: #fff; border-radius: 999px; padding: 8px 26px; font-size: 28px; font-weight: 700; }
+.spacer { flex: 1; }
+
+/* ---------- 主畫面 ---------- */
+.latest { position: absolute; left: 32px; top: 106px; width: 340px; height: 494px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 10px 14px 12px; }
+.label { font-size: 26px; font-weight: 700; color: var(--muted); letter-spacing: 3px; }
+.ball {
+  width: 250px; height: 250px; border-radius: 50%;
+  display: grid; place-items: center; border: 9px solid var(--pop); background: #fff;
+  font-size: 142px; line-height: 1; color: var(--pop); box-shadow: inset 0 0 0 8px var(--card), inset 0 0 0 11px var(--pop);
+}
+.ball.rolling { border-style: dashed; color: var(--muted); }
+.ball.reveal { animation: reveal .6s cubic-bezier(.2,1.6,.4,1); }
+@keyframes reveal { from { transform: scale(.55) rotate(-12deg); } to { transform: none; } }
+.caller { font-size: 26px; font-weight: 700; min-height: 36px; }
+.need { width: 100%; text-align: center; background: var(--ink); color: #fff; border-radius: 16px; font-size: 32px; font-weight: 700; padding: 10px; }
+.need b { font-size: 62px; color: #ffd87a; margin: 0 8px; vertical-align: -6px; }
+
+.court { position: absolute; left: 388px; top: 106px; width: 832px; height: 494px; overflow: hidden; }
+.court canvas { display: block; }
+.board { width: 100%; height: 100%; padding: 24px; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 12px; }
+.cell { border-radius: 16px; display: grid; place-items: center; font-size: 46px; background: #fff; border: 3px solid var(--ink-soft); color: var(--muted); }
+.cell.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.cell.last { background: var(--pop); border-color: var(--pop); color: #fff; box-shadow: 0 0 0 6px var(--sun); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.07); } }
+
+.side { position: absolute; left: 1236px; top: 106px; width: 332px; height: 494px; display: flex; flex-direction: column; gap: 16px; }
+.remain { text-align: center; padding: 14px; }
+.remain .big { font-size: 112px; line-height: 1.05; color: var(--pop); }
+.remain .unit { font-size: 34px; font-weight: 700; margin-left: 6px; }
+.remain .sub { font-size: 24px; color: var(--muted); }
+.stages { flex: 1; padding: 10px 14px; display: flex; flex-direction: column; justify-content: space-between; }
+.srow { border-radius: 14px; padding: 4px 12px; border: 3px solid transparent; }
+.srow.now { border-color: var(--ink); background: #edf1e6; }
+.srow .top { display: flex; justify-content: space-between; font-size: 23px; font-weight: 700; }
+.bar { height: 16px; margin-top: 8px; border-radius: 99px; background: #e8e1cf; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--ink); transition: width .5s; }
+
+.history { position: absolute; left: 32px; top: 612px; width: 1536px; height: 58px; display: flex; align-items: center; gap: 6px; padding: 0 18px; }
+.history .label { font-size: 20px; letter-spacing: 1px; margin-right: 10px; white-space: nowrap; }
+.chip { width: 42px; height: 42px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 20px; border: 2px solid var(--ink); color: var(--ink); }
+.chip.last { background: var(--pop); border-color: var(--pop); color: #fff; }
+
+.controls { position: absolute; left: 32px; top: 682px; width: 340px; height: 200px; display: flex; flex-direction: column; gap: 14px; }
+.controls .main { flex: 1; font-size: 36px; }
+.slots { position: absolute; left: 388px; right: 32px; top: 682px; height: 200px; display: flex; gap: 12px; }
+.coach { flex: 1; padding: 0; display: flex; align-items: flex-end; justify-content: center; font-size: 30px; line-height: 50px; border-color: var(--c); color: var(--c); }
+.coach small { font-size: 16px; margin-right: 8px; opacity: .7; }
+.coach:disabled { opacity: .55; }
+#actors { position: absolute; left: 0; top: 106px; width: 1600px; height: 794px; pointer-events: none; z-index: 1; }
+#actors canvas { display: block; }
+.menu { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
+.menu button { font-size: 28px; padding: 16px; }
+.controls kbd { font: 16px sans-serif; border: 2px solid currentColor; border-radius: 6px; padding: 0 6px; margin-left: 10px; vertical-align: 4px; opacity: .75; }
+
+/* ---------- 準備畫面 ---------- */
+#setup h1 { position: absolute; left: 0; right: 0; top: 44px; text-align: center; font-size: 92px; color: var(--ink); letter-spacing: 10px; }
+#setup .tag { position: absolute; left: 0; right: 0; top: 176px; text-align: center; font-size: 28px; color: var(--muted); letter-spacing: 6px; }
+.rules { position: absolute; left: 100px; top: 244px; width: 660px; height: 520px; padding: 28px 36px; }
+.config { position: absolute; left: 800px; top: 244px; width: 700px; height: 520px; padding: 28px 36px; }
+h2 { font-size: 32px; color: var(--ink); margin-bottom: 16px; }
+.rules li { font-size: 25px; line-height: 1.55; margin: 0 0 9px 26px; }
+.rules .remind { margin-top: 16px; background: var(--sun); border-radius: 12px; padding: 12px; text-align: center; font-size: 27px; font-weight: 700; }
+.cfg { width: 100%; border-collapse: collapse; font-size: 26px; }
+.cfg th { font-size: 20px; color: var(--muted); font-weight: 400; text-align: left; padding: 4px 0; }
+.cfg td { padding: 9px 0; }
+input[type=number], select { width: 130px; font-size: 28px; padding: 4px 12px; border: 3px solid var(--ink-soft); border-radius: 10px; background: #fff; }
+.cfg-total { display: flex; align-items: center; gap: 16px; font-size: 28px; font-weight: 700; margin-bottom: 14px; }
+.error { color: var(--pop); font-weight: 700; font-size: 22px; min-height: 32px; margin-top: 10px; }
+.start { position: absolute; left: 600px; width: 400px; top: 790px; font-size: 40px; padding: 14px; }
+.home { position: absolute; left: 24px; bottom: 16px; font-size: 18px; color: var(--muted); }
+
+/* ---------- 結束畫面 ---------- */
+#end { text-align: center; }
+#end h2 { font-size: 84px; margin-top: 100px; letter-spacing: 6px; }
+#end .stats { display: flex; justify-content: center; gap: 28px; margin-top: 56px; }
+#end .stat { width: 260px; padding: 24px 12px; font-size: 25px; font-weight: 700; }
+#end .stat b { display: block; font-size: 100px; color: var(--ink); line-height: 1.2; }
+#end .nums { margin: 44px auto 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; max-width: 1300px; }
+#end .actions { margin-top: 44px; display: flex; gap: 20px; justify-content: center; }
+
+/* ---------- 彈出視窗 ---------- */
+.overlay { position: absolute; inset: 0; background: rgba(44, 42, 36, .55); display: grid; place-items: center; z-index: 10; }
+.dialog { width: 860px; max-height: 850px; overflow: auto; padding: 32px 44px; text-align: center; animation: reveal .35s ease-out; }
+.dialog.wide { width: 1240px; }
+.dialog h2 { font-size: 40px; }
+.dialog p { font-size: 26px; line-height: 1.6; margin-bottom: 8px; }
+.dialog .actions { display: flex; justify-content: center; gap: 18px; margin-top: 24px; }
+.dialog .actions button { font-size: 28px; padding: 12px 34px; }
+.shout { font-size: 128px; line-height: 1.15; color: var(--pop); text-shadow: 7px 7px 0 var(--sun); letter-spacing: 6px; animation: reveal .7s cubic-bezier(.2,1.8,.4,1); }
+.stepper { display: inline-flex; align-items: center; gap: 14px; margin: 8px 0; font-size: 28px; font-weight: 700; }
+.stepper button { width: 64px; height: 60px; font-size: 36px; padding: 0; }
+.stepper input { width: 140px; text-align: center; font-size: 40px; }
+.short { border: 4px solid var(--pop); border-radius: 16px; padding: 14px; margin: 14px 0; }
+.short strong { color: var(--pop); }
+table.log { width: 100%; border-collapse: collapse; font-size: 21px; }
+table.log th, table.log td { border-bottom: 2px solid var(--ink-soft); padding: 7px 6px; }
+table.log input { width: 90px; font-size: 22px; }
+.notes { text-align: left; font-size: 19px; line-height: 1.6; max-height: 200px; overflow: auto; border: 2px solid var(--ink-soft); border-radius: 10px; padding: 8px 14px; }
+
+#confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-shuttle" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M24 44 8 14l12 4 4-10 8 10 8-10 4 10 12-4-16 30"/><path d="M14 25q18 8 36 0M32 18v26M20 18l8 26M44 18l-8 26"/><path d="M24 44h16v4a8 8 0 0 1-16 0z" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-racket" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+    <ellipse cx="41" cy="23" rx="15" ry="19" transform="rotate(45 41 23)"/><path d="M29 35 9 55" stroke-width="6"/><path d="M33 15l16 16M29 23l12 12M41 11l12 12M33 31l20-20M29 23l12-12M41 35l12-12" stroke-width="1.5"/>
+  </symbol>
+  <symbol id="i-gift" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round">
+    <path d="M10 28h44v28H10zM6 18h52v10H6zM32 18v38"/><path d="M32 18C20 18 16 14 18 9s12-4 14 9c2-13 12-14 14-9s-2 9-14 9"/>
+  </symbol>
+  <symbol id="i-star" viewBox="0 0 64 64" fill="currentColor"><path d="m32 6 7 18 19 1-15 12 5 19-16-11-16 11 5-19L6 25l19-1z"/></symbol>
+</svg>
+
+<div id="stage">
+
+  <!-- 準備 -->
+  <section class="screen" id="setup">
+    <svg class="deco" width="150" height="150" style="left:150px;top:44px;transform:rotate(-20deg)"><use href="#i-shuttle"/></svg>
+    <svg class="deco" width="170" height="170" style="right:130px;top:36px"><use href="#i-racket"/></svg>
+    <svg class="deco" width="56" height="56" style="left:360px;top:150px;color:var(--sun)"><use href="#i-star"/></svg>
+    <svg class="deco" width="44" height="44" style="right:370px;top:60px;color:var(--sun)"><use href="#i-star"/></svg>
+    <svg class="deco" width="92" height="92" style="right:180px;bottom:26px"><use href="#i-gift"/></svg>
+    <h1>羽你 BINGO</h1>
+    <p class="tag">羽球後援會 感恩餐會</p>
+
+    <div class="rules panel">
+      <h2>遊戲規則</h2>
+      <ul>
+        <li>把 <b>1～25</b> 填進 5×5 賓果卡，不可重複</li>
+        <li>主持人抽出號碼，卡上有就圈起來</li>
+        <li>橫線、直線、對角線都算</li>
+        <li>達到指定線數就舉手大喊 <b>BINGO</b></li>
+        <li>一局到底，每人限領一次獎品</li>
+        <li>獎品送完，遊戲結束</li>
+      </ul>
+      <div class="remind">請先把賓果卡填寫完成！</div>
+    </div>
+
+    <div class="config panel">
+      <h2>主持人設定</h2>
+      <div id="setupForm"></div>
+      <div class="error" id="setupError"></div>
+    </div>
+    <button class="primary start" id="startBtn">開始遊戲</button>
+    <a class="home" href="../">← AMAD Labs</a>
+  </section>
+
+  <!-- 遊戲 -->
+  <section class="screen" id="game" hidden>
+    <header>
+      <h1 class="title"><svg width="56" height="56"><use href="#i-shuttle"/></svg>羽你 BINGO</h1>
+      <div class="stage-badge" id="stageBadge"></div>
+      <div class="label" id="progress"></div>
+      <div class="spacer"></div>
+      <button class="small" data-act="full">全螢幕</button>
+      <button class="small" data-act="menu" title="主持人選單 (M)" aria-label="主持人選單">⋯</button>
+    </header>
+
+    <div class="latest panel">
+      <div class="label">最新號碼</div>
+      <div class="ball num" id="ball" aria-live="polite">?</div>
+      <div class="caller" id="caller"></div>
+      <div class="need" id="need"></div>
+    </div>
+
+    <div class="court panel" id="court"><div class="board" id="board" hidden></div></div>
+
+    <div class="side">
+      <div class="remain panel">
+        <div class="label">剩餘獎品</div>
+        <div><span class="big num" id="remaining"></span><span class="unit">份</span></div>
+        <div class="sub" id="awarded"></div>
+      </div>
+      <div class="stages panel" id="stageList"></div>
+    </div>
+
+    <div class="history panel" id="history"></div>
+
+    <div class="controls">
+      <button class="primary main" id="drawBtn" data-act="draw"></button>
+      <button class="pop main" id="bingoBtn" data-act="bingo">BINGO!<kbd>B</kbd></button>
+    </div>
+    <div class="slots" id="coachButtons"></div>
+    <div id="actors"></div>
+  </section>
+
+  <!-- 結束 -->
+  <section class="screen" id="end" hidden></section>
+
+  <div class="overlay" id="overlay" hidden><div class="dialog panel" id="dialog" role="dialog" aria-modal="true"></div></div>
+</div>
+<canvas id="confetti"></canvas>
+
+<script src="three.min.js"></script>
+<script src="coaches.js"></script>
+<script src="coach-art.js"></script>
+<script src="coach-models.js"></script>
+<script src="model3d.js"></script>
+<script src="court3d.js"></script>
+<script>
+"use strict";
+var KEY = "yuni-bingo-v1";
+var STAGE_NAMES = ["第一階段", "第二階段", "第三階段"];
+var MAX_LINES = 12;
+
+function freshState(config) {
+  return {
+    phase: "setup",            // setup | playing | ended
+    config: config || { total: 20, stages: [{ lines: 1, quota: 5 }, { lines: 2, quota: 7 }, { lines: 3, quota: 8 }] },
+    draws: [],
+    by: [],                    // 每一號是哪位教練打的
+    stage: 0,
+    rounds: [],                // {id, at, stage, lines, claimed, winners}
+    notes: [],                 // 主持人修正紀錄
+    pending: false,            // BINGO 驗卡中
+    endReason: null,           // prizes | manual
+  };
+}
+
+function load() {
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved && saved.config && saved.draws) { saved.by = saved.by || []; return saved; }
+  } catch (e) { /* 資料毀損或瀏覽器禁用儲存：從頭開始 */ }
+  return freshState();
+}
+var S = load();
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 無法儲存時仍可繼續玩 */ }
+}
+
+var $ = function (id) { return document.getElementById(id); };
+var rolling = false;     // 抽號動畫中
+var lockUntil = 0;       // 動畫結束後短暫鎖定，避免連按
+
+/* ---------- 規則計算 ---------- */
+function awarded() { return S.rounds.reduce(function (n, r) { return n + r.winners; }, 0); }
+function remaining() { return S.config.total - awarded(); }
+function cumulative() {
+  var sum = 0;
+  return S.config.stages.map(function (s) { sum += s.quota; return sum; });
+}
+/* 依累計發放量決定應在哪個階段（可一次跨多階段） */
+function autoStage() {
+  var cum = cumulative(), a = awarded();
+  for (var i = 0; i < cum.length; i++) if (a < cum[i]) return i;
+  return cum.length - 1;
+}
+/* 各階段實際發放與調整後的預定名額：超發的部分從後面階段扣 */
+function stageStats() {
+  var cum = cumulative(), a = awarded();
+  return S.config.stages.map(function (s, i) {
+    var actual = S.rounds.reduce(function (n, r) { return n + (r.stage === i ? r.winners : 0); }, 0);
+    var need = i < S.stage ? 0 : Math.max(0, cum[i] - Math.max(a, i ? cum[i - 1] : 0));
+    return { actual: actual, plan: actual + need };
+  });
+}
+function now() { return new Date().toLocaleTimeString("zh-TW", { hour12: false }); }
+function note(text) { S.notes.push(now() + "　" + text); }
+
+/* 任何會改動得獎數量或設定的操作都走這裡：處理階段升級與遊戲結束 */
+function mutate(change) {
+  var before = autoStage();
+  change();
+  var after = autoStage();
+  if (after !== before) S.stage = after;
+  var upgraded = after > before;
+  if (remaining() === 0 && S.phase === "playing") {
+    S.phase = "ended"; S.endReason = "prizes"; S.pending = false;
+    closeDialog(); save(); render(); finale();
+    return;
+  }
+  if (remaining() > 0 && S.phase === "ended" && S.endReason === "prizes") {
+    S.phase = "playing"; S.endReason = null;
+  }
+  save(); render();
+  if (upgraded && S.phase === "playing") showUpgrade();
+}
+
+/* ---------- 彩帶 ---------- */
+var cv = $("confetti"), cx = cv.getContext("2d"), bits = [], confettiOn = false;
+function celebrate() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  cv.width = innerWidth; cv.height = innerHeight;
+  var colors = ["#d8492b", "#1d5c4a", "#efb23c", "#6f9f8a"];
+  for (var i = 0; i < 180; i++) bits.push({
+    x: Math.random() * cv.width, y: -Math.random() * cv.height * 0.8,
+    vx: Math.random() * 3 - 1.5, vy: 3 + Math.random() * 4,
+    w: 7 + Math.random() * 9, a: Math.random() * 6, c: colors[i % colors.length]
+  });
+  if (!confettiOn) { confettiOn = true; requestAnimationFrame(fall); }
+}
+function fall() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits = bits.filter(function (p) { return p.y < cv.height + 20; });
+  bits.forEach(function (p) {
+    p.x += p.vx; p.y += p.vy; p.a += 0.12;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a);
+    cx.fillStyle = p.c; cx.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2 * Math.abs(Math.cos(p.a)) + 2);
+    cx.restore();
+  });
+  if (bits.length) requestAnimationFrame(fall); else confettiOn = false;
+}
+
+/* ---------- 畫面 ---------- */
+function render() {
+  $("setup").hidden = S.phase !== "setup";
+  $("game").hidden = S.phase !== "playing";
+  $("end").hidden = S.phase !== "ended";
+  if (S.phase === "playing") renderGame();
+  if (S.phase === "ended") renderEnd();
+}
+
+function renderGame() {
+  var shown = rolling ? S.draws.slice(0, -1) : S.draws;   // 動畫結束前不洩漏號碼
+  var last = shown[shown.length - 1];
+  var cfg = S.config.stages[S.stage];
+
+  $("stageBadge").textContent = STAGE_NAMES[S.stage];
+  $("progress").textContent = "已抽 " + shown.length + " / 25";
+  $("need").innerHTML = "本階段需要<b class='num'>" + cfg.lines + "</b>條線";
+  if (!rolling) $("ball").textContent = last || "?";
+
+  var by = shown.length ? COACHES[S.by[shown.length - 1]] : null;
+  $("caller").textContent = rolling ? COACHES[S.by[S.by.length - 1]].name + "教練殺球！" : by ? by.name + "教練打中的" : "";
+
+  if (court) court.sync(shown);
+  var html = "";
+  for (var n = 1; n <= 25; n++) {
+    var cls = n === last ? " last" : shown.indexOf(n) >= 0 ? " on" : "";
+    html += "<div class='cell num" + cls + "'>" + n + "</div>";
+  }
+  if (!court) $("board").innerHTML = html;
+
+  $("remaining").textContent = remaining();
+  $("awarded").textContent = "已發放 " + awarded() + " ／ 共 " + S.config.total + " 份";
+  var stats = stageStats();
+  $("stageList").innerHTML = stats.map(function (st, i) {
+    var pct = st.plan ? Math.min(100, st.actual / st.plan * 100) : 100;
+    return "<div class='srow" + (i === S.stage ? " now" : "") + "'>" +
+      "<div class='top'><span>" + STAGE_NAMES[i] + "・" + S.config.stages[i].lines + " 線</span>" +
+      "<span>" + st.actual + " / " + st.plan + " 份</span></div>" +
+      "<div class='bar'><i style='width:" + pct + "%'></i></div></div>";
+  }).join("");
+
+  $("history").innerHTML = "<span class='label'>抽號順序</span>" + shown.map(function (v, i) {
+    return "<span class='chip num" + (i === shown.length - 1 ? " last" : "") + "'>" + v + "</span>";
+  }).join("");
+
+  var full = S.draws.length >= 25;
+  $("drawBtn").innerHTML = rolling ? "抽號中…" : full ? "號碼已抽完" : "抽下一號<kbd>空白鍵</kbd>";
+  $("drawBtn").disabled = rolling || full;
+  $("bingoBtn").disabled = rolling || !S.draws.length;
+  document.querySelectorAll(".coach").forEach(function (b) { b.disabled = rolling || full; });
+}
+
+function renderEnd() {
+  var stats = stageStats();
+  $("end").innerHTML =
+    "<svg class='deco' width='140' height='140' style='left:90px;top:80px;transform:rotate(-20deg)'><use href='#i-shuttle'/></svg>" +
+    "<svg class='deco' width='130' height='130' style='right:90px;top:80px'><use href='#i-gift'/></svg>" +
+    "<h2>恭喜所有幸運賓果王！</h2>" +
+    "<div class='stats'>" +
+    stat("總得獎人數", awarded()) +
+    stats.map(function (s, i) { return stat(STAGE_NAMES[i] + "發放", s.actual); }).join("") +
+    stat("剩餘獎品", remaining()) +
+    "</div>" +
+    "<div class='nums'>" + S.draws.map(function (v) { return "<span class='chip num'>" + v + "</span>"; }).join("") + "</div>" +
+    "<div class='actions'><button data-act='records'>抽號與得獎紀錄</button><button data-act='party'>再放一次彩帶</button><button data-act='restart'>重新開始</button></div>";
+  function stat(label, v) { return "<div class='stat panel'>" + label + "<b class='num'>" + v + "</b></div>"; }
+}
+
+/* ---------- 對話框 ---------- */
+var dialogKind = null;
+function openDialog(kind, html, wide) {
+  dialogKind = kind;
+  $("dialog").className = "dialog panel" + (wide ? " wide" : "");
+  $("dialog").innerHTML = html;
+  $("overlay").hidden = false;
+}
+function closeDialog() { dialogKind = null; $("overlay").hidden = true; $("dialog").innerHTML = ""; }
+function ask(title, body, okText, onOk) {
+  openDialog("ask", "<h2>" + title + "</h2><p>" + body + "</p><div class='actions'><button id='dNo'>取消</button><button class='pop' id='dYes'>" + okText + "</button></div>");
+  $("dNo").onclick = closeDialog;
+  $("dYes").onclick = function () { closeDialog(); onOk(); };
+}
+function tell(title, body) {
+  openDialog("tell", "<h2>" + title + "</h2><p>" + body + "</p><div class='actions'><button class='primary' id='dOk'>知道了</button></div>");
+  $("dOk").onclick = closeDialog;
+}
+function showUpgrade() {
+  celebrate();
+  openDialog("upgrade",
+    "<div class='shout'>挑戰升級！</div><h2>" + STAGE_NAMES[S.stage] + "：需要 " + S.config.stages[S.stage].lines + " 條線</h2>" +
+    "<p>號碼保留，繼續累積。<br>還沒得獎、而且<b>現在就已達標</b>的人，可以立刻喊 BINGO！</p>" +
+    "<div class='actions'><button class='primary' id='dOk'>繼續遊戲</button></div>");
+  $("dOk").onclick = closeDialog;
+}
+
+/* ---------- BINGO ---------- */
+function showBingo() {
+  var left = remaining();
+  openDialog("bingo",
+    "<div class='shout'>BINGO!</div>" +
+    "<p>同一輪達標的朋友，請一起舉手！<br>工作人員驗卡中（已領過獎的人不再參加）</p>" +
+    "<div class='stepper'>驗卡通過人數 " + stepper("claimed", 1) + "</div>" +
+    "<div class='short' id='shortBox' hidden><p><strong id='shortText'></strong><br>請現場抽籤決定得獎者</p>" +
+    "<div class='stepper'>實際得獎人數 " + stepper("winners", left) + "</div></div>" +
+    "<div class='error' id='bErr'></div>" +
+    "<div class='actions'><button id='dNo'>取消，繼續遊戲</button><button class='pop' id='dYes'>確認發放</button></div>");
+
+  function sync() {
+    var c = toInt($("claimed").value), over = c !== null && c > left;
+    $("shortBox").hidden = !over;
+    if (over) $("shortText").textContent = "獎品不足！達標 " + c + " 人，剩 " + left + " 份，少 " + (c - left) + " 份";
+    var w = over ? toInt($("winners").value) : c;
+    $("dYes").textContent = w === null ? "確認發放" : "確認發放 " + w + " 份";
+    $("bErr").textContent = "";
+  }
+  bindSteppers(sync);
+  sync();
+  $("dNo").onclick = function () { S.pending = false; save(); closeDialog(); };
+  $("dYes").onclick = function () {
+    if (!S.pending) return;              // 防止連點重複扣獎
+    var c = toInt($("claimed").value);
+    var w = c !== null && c > left ? toInt($("winners").value) : c;
+    if (c === null || c < 1) { $("bErr").textContent = "驗卡通過人數至少 1 人（沒有人通過請按取消）"; return; }
+    if (w === null || w > left || w > c) { $("bErr").textContent = "得獎人數需在 0～" + Math.min(left, c) + " 之間"; return; }
+    S.pending = false;
+    closeDialog();
+    mutate(function () {
+      S.rounds.push({ id: Date.now(), at: S.draws.length, stage: S.stage, lines: S.config.stages[S.stage].lines, claimed: c, winners: w });
+    });
+  };
+}
+function stepper(id, value) {
+  return "<button data-step='-1' data-for='" + id + "' aria-label='減一'>−</button>" +
+    "<input type='number' class='num' id='" + id + "' min='0' value='" + value + "'>" +
+    "<button data-step='1' data-for='" + id + "' aria-label='加一'>＋</button>";
+}
+function bindSteppers(onChange) {
+  $("dialog").querySelectorAll("[data-step]").forEach(function (b) {
+    b.onclick = function () {
+      var input = $(b.dataset.for);
+      input.value = Math.max(0, (toInt(input.value) || 0) + Number(b.dataset.step));
+      onChange();
+    };
+  });
+  $("dialog").querySelectorAll("input").forEach(function (i) { i.oninput = onChange; });
+}
+function toInt(v) { return /^\d+$/.test(String(v).trim()) ? Number(v) : null; }
+
+/* ---------- 紀錄與修正 ---------- */
+function showRecords() {
+  var rows = S.rounds.map(function (r, i) {
+    return "<tr><td>" + (i + 1) + "</td><td>" + STAGE_NAMES[r.stage] + "（" + r.lines + " 線）</td><td>第 " + r.at + " 號後</td>" +
+      "<td><input type='number' min='0' id='c" + i + "' value='" + r.claimed + "'></td>" +
+      "<td><input type='number' min='0' id='w" + i + "' value='" + r.winners + "'></td>" +
+      "<td>" + (r.claimed - r.winners) + "</td>" +
+      "<td><button class='small' data-save='" + i + "'>儲存</button> <button class='small' data-del='" + i + "'>刪除</button></td></tr>";
+  }).join("") || "<tr><td colspan='7'>目前沒有得獎紀錄</td></tr>";
+  openDialog("records",
+    "<h2>遊戲紀錄</h2>" +
+    "<p>抽號順序：" + (S.draws.map(function (n, i) { var c = COACHES[S.by[i]]; return n + (c ? "（" + c.name + "）" : ""); }).join("、") || "尚未抽號") + "<br>" +
+    STAGE_NAMES[S.stage] + "・已發放 " + awarded() + " 份（" + stageStats().map(function (s) { return s.actual; }).join(" / ") + "）・剩餘 " + remaining() + " 份</p>" +
+    "<table class='log'><tr><th>輪</th><th>階段</th><th>時機</th><th>達標人數</th><th>得獎人數</th><th>未得獎</th><th>修正</th></tr>" + rows + "</table>" +
+    "<div class='error' id='rErr'></div>" +
+    (S.notes.length ? "<div class='notes'><b>主持人修正紀錄</b><br>" + S.notes.slice().reverse().join("<br>") + "</div>" : "") +
+    "<div class='actions'><button class='primary' id='dOk'>關閉</button></div>", true);
+  $("dOk").onclick = closeDialog;
+  $("dialog").querySelectorAll("[data-save]").forEach(function (b) {
+    b.onclick = function () {
+      var i = Number(b.dataset.save), r = S.rounds[i];
+      var c = toInt($("c" + i).value), w = toInt($("w" + i).value), max = remaining() + r.winners;
+      if (c === null || w === null || w > c || w > max) {
+        $("rErr").textContent = "得獎人數不可大於達標人數，也不可超過 " + max + " 份"; return;
+      }
+      if (c === r.claimed && w === r.winners) return;
+      closeDialog();
+      mutate(function () {
+        note("第 " + (i + 1) + " 輪修正：達標 " + r.claimed + "→" + c + "，得獎 " + r.winners + "→" + w);
+        r.claimed = c; r.winners = w;
+      });
+      if (dialogKind === null) showRecords();
+    };
+  });
+  $("dialog").querySelectorAll("[data-del]").forEach(function (b) {
+    b.onclick = function () {
+      var i = Number(b.dataset.del), r = S.rounds[i];
+      ask("刪除第 " + (i + 1) + " 輪紀錄？", "這輪發出的 " + r.winners + " 份獎品會加回剩餘數量。", "刪除", function () {
+        mutate(function () {
+          note("刪除第 " + (i + 1) + " 輪（達標 " + r.claimed + "、得獎 " + r.winners + "）");
+          S.rounds.splice(i, 1);
+        });
+        if (dialogKind === null) showRecords();
+      });
+    };
+  });
+}
+
+/* ---------- 設定（準備畫面與遊戲中共用） ---------- */
+function configForm(cfg) {
+  return "<div class='cfg-total'>獎品總數 <input type='number' id='cfgTotal' min='1' value='" + cfg.total + "'> 份</div>" +
+    "<table class='cfg'><tr><th>階段</th><th>需要線數（1～12）</th><th>預定獎品</th></tr>" +
+    cfg.stages.map(function (s, i) {
+      return "<tr><td>" + STAGE_NAMES[i] + "</td><td><input type='number' min='1' max='12' id='cfgL" + i + "' value='" + s.lines + "'></td>" +
+        "<td><input type='number' min='0' id='cfgQ" + i + "' value='" + s.quota + "'></td></tr>";
+    }).join("") + "</table>";
+}
+function readConfig() {
+  var total = toInt($("cfgTotal").value);
+  var stages = STAGE_NAMES.map(function (_, i) { return { lines: toInt($("cfgL" + i).value), quota: toInt($("cfgQ" + i).value) }; });
+  if (!total) return { error: "獎品總數至少 1 份" };
+  if (stages.some(function (s) { return !s.lines || s.lines > MAX_LINES; })) return { error: "線數請填 1～12" };
+  if (stages.some(function (s) { return s.quota === null; })) return { error: "請填寫各階段獎品數量" };
+  var sum = stages.reduce(function (n, s) { return n + s.quota; }, 0);
+  if (sum !== total) return { error: "三階段合計 " + sum + " 份，需等於獎品總數 " + total + " 份" };
+  return { config: { total: total, stages: stages } };
+}
+function showSettings() {
+  openDialog("settings",
+    "<h2>獎品與階段</h2>" + configForm(S.config) +
+    "<div class='cfg-total' style='margin-top:14px'>目前階段 <select id='cfgStage' style='width:220px'>" +
+    STAGE_NAMES.map(function (n, i) { return "<option value='" + i + "'" + (i === S.stage ? " selected" : "") + ">" + n + "</option>"; }).join("") +
+    "</select></div><div class='error' id='sErr'></div>" +
+    "<div class='actions'><button id='dNo'>取消</button><button class='primary' id='dYes'>套用</button></div>");
+  $("dNo").onclick = closeDialog;
+  $("dYes").onclick = function () {
+    var r = readConfig(), picked = Number($("cfgStage").value);
+    if (r.error) { $("sErr").textContent = r.error; return; }
+    if (r.config.total < awarded()) { $("sErr").textContent = "已發出 " + awarded() + " 份，總數不能比這個少"; return; }
+    var old = S.stage, manual = picked !== old;
+    var changed = JSON.stringify(r.config) !== JSON.stringify(S.config);
+    closeDialog();
+    if (!manual && !changed) return;
+    mutate(function () {
+      if (changed) { S.config = r.config; note("調整獎品設定：總數 " + r.config.total + "，" + r.config.stages.map(function (s) { return s.lines + "線" + s.quota + "份"; }).join("、")); }
+      if (manual) { note("手動切換為" + STAGE_NAMES[picked]); }
+    });
+    if (manual && S.phase === "playing") {
+      S.stage = picked; save(); render();
+      if (picked > old) showUpgrade(); else closeDialog();
+    }
+  };
+}
+
+/* ---------- 主要操作 ---------- */
+function randomInt(n) {
+  var limit = Math.floor(4294967296 / n) * n, a = new Uint32Array(1);
+  do { crypto.getRandomValues(a); } while (a[0] >= limit);
+  return a[0] % n;
+}
+function draw(who) {
+  if (S.phase !== "playing" || rolling || dialogKind || S.draws.length >= 25 || Date.now() < lockUntil) return;
+  var pool = [];
+  for (var n = 1; n <= 25; n++) if (S.draws.indexOf(n) < 0) pool.push(n);
+  var picked = pool[randomInt(pool.length)];
+  var coach = typeof who === "number" ? who : randomInt(COACHES.length);   // 沒指定就隨機派一位
+  rolling = true;
+  S.draws.push(picked);      // 先存檔，動畫中重新整理也不會重抽
+  S.by.push(coach);
+  save();
+  var ball = $("ball");
+  ball.className = "ball num rolling";
+  ball.textContent = "?";
+  renderGame();
+  function land() {
+    rolling = false;
+    lockUntil = Date.now() + 700;
+    ball.className = "ball num";
+    void ball.offsetWidth;
+    ball.className = "ball num reveal";
+    renderGame();
+  }
+  if (court) { court.play(coach, picked, land); return; }
+  var step = 0;              // 沒有 3D 時：數字滾動
+  (function roll() {
+    if (step < 22) {
+      ball.textContent = pool[randomInt(pool.length)];
+      step++;
+      setTimeout(roll, 60 + step * step * 0.35);
+      return;
+    }
+    land();
+  })();
+}
+function undo() {
+  var at = S.draws.length;
+  if (!at || rolling) return;
+  if (S.rounds.some(function (r) { return r.at >= at; })) {
+    tell("請先處理得獎紀錄", "這個號碼抽出後已經登記過得獎。請到「紀錄／修正」刪除該輪紀錄，再復原抽號。");
+    return;
+  }
+  var n = S.draws[at - 1];
+  ask("復原上一次抽號？", "號碼 <b>" + n + "</b> 會放回號碼池，請參賽者擦掉圈記。", "復原", function () {
+    S.draws.pop(); S.by.pop(); note("復原抽號 " + n); $("ball").className = "ball num"; save(); render();
+  });
+}
+
+function showMenu() {
+  if (rolling || S.phase !== "playing") return;
+  openDialog("menu", "<h2>主持人選單</h2><div class='menu'>" +
+    "<button data-act='undo'" + (S.draws.length ? "" : " disabled") + ">復原抽號</button>" +
+    "<button data-act='records'>紀錄／修正</button>" +
+    "<button data-act='settings'>獎品／階段</button>" +
+    "<button data-act='end'>結束遊戲</button>" +
+    "<button data-act='restart'>重新開始</button>" +
+    "<button class='primary' id='dOk'>回到遊戲</button></div>");
+  $("dOk").onclick = closeDialog;
+}
+
+var ACTIONS = {
+  draw: function () { draw(); },
+  coach: function (b) { draw(Number(b.dataset.i)); },
+  menu: showMenu,
+  bingo: function () {
+    if (rolling || !S.draws.length) return;
+    S.pending = true; save();
+    celebrate();
+    showBingo();
+  },
+  undo: undo,
+  records: showRecords,
+  settings: showSettings,
+  end: function () {
+    ask("要提前結束遊戲嗎？", "還有 " + remaining() + " 份獎品沒有發出。結束後不能再抽號。", "確定結束", function () {
+      S.phase = "ended"; S.endReason = "manual"; save(); render(); finale();
+    });
+  },
+  restart: function () {
+    ask("要重新開始嗎？", "抽號與得獎紀錄會<b>全部清除</b>，無法復原。獎品設定會保留。", "清除並重新開始", function () {
+      var keep = S;
+      S = freshState(keep.config);
+      $("ball").className = "ball num";
+      save(); initSetup(); render();
+    });
+  },
+  full: function () {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  },
+  party: finale
+};
+function finale() {
+  celebrate();
+}
+
+document.addEventListener("click", function (e) {
+  var b = e.target.closest("[data-act]");
+  if (!b || b.disabled) return;
+  b.blur();                       // 之後按空白鍵只會抽號，不會重按這顆按鈕
+  ACTIONS[b.dataset.act](b);
+});
+
+document.addEventListener("keydown", function (e) {
+  if (S.phase !== "playing" || /INPUT|SELECT/.test(e.target.tagName)) return;
+  if (e.code === "KeyM" && !e.repeat) { if (dialogKind === "menu") closeDialog(); else if (!dialogKind) showMenu(); return; }
+  if (dialogKind) return;
+  var digit = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
+  if (digit) { if (!e.repeat) draw(digit[1] - 1); return; }
+  if (e.code === "Space") { e.preventDefault(); if (!e.repeat) draw(); }
+  else if (e.code === "KeyB" && !e.repeat) ACTIONS.bingo();
+});
+document.addEventListener("keyup", function (e) {
+  if (e.code === "Space" && S.phase === "playing" && !dialogKind) e.preventDefault();
+});
+
+function initSetup() {
+  $("setupForm").innerHTML = configForm(S.config);
+  $("setupError").textContent = "";
+}
+$("startBtn").onclick = function () {
+  var r = readConfig();
+  if (r.error) { $("setupError").textContent = r.error; return; }
+  this.blur();
+  S.config = r.config; S.phase = "playing"; S.stage = autoStage();
+  save(); render();
+};
+
+function fit() {
+  var k = Math.min(innerWidth / 1600, innerHeight / 900);
+  $("stage").style.transform = "translate(-50%, -50%) scale(" + k + ")";
+}
+addEventListener("resize", fit);
+
+$("coachButtons").innerHTML = COACHES.map(function (c, i) {
+  return "<button class='coach' data-act='coach' data-i='" + i + "' style='--c:" + c.color + "'><small>" + (i + 1) + "</small>" + c.name + "</button>";
+}).join("");
+var court = createCourt($("court"), $("actors"), COACHES);
+$("board").hidden = !!court;
+
+fit();
+initSetup();
+render();
+if (S.pending && S.phase === "playing") showBingo();   // 驗卡中重新整理：回到驗卡畫面
+</script>
+</body>
+</html>

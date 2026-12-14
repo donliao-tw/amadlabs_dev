@@ -10,6 +10,8 @@
   "apps.hs.desc": "Implant reporting, stock, sales orders",
   "apps.currency.title": "Currency Converter",
   "apps.currency.desc": "Enter X, Y is calculated automatically",
+  "apps.bingo.title": "Shuttle BINGO",
+  "apps.bingo.desc": "Number caller for live party bingo",
   "apps.more": "More small tools coming soon",
   "nav.langToggle": "中文",
   "brand.name": "AMAD Labs",
