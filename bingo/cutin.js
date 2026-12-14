@@ -73,8 +73,11 @@ function playCutIn(index, delay, duration) {
   setTimeout(() => {
     if (video.isConnected) video.play().catch(() => strip.remove());
   }, delay);
-  setTimeout(() => {
+  const timer = setTimeout(close, delay + duration);
+  function close() {
+    clearTimeout(timer);
     video.pause();
     strip.remove();
-  }, delay + duration);
+  }
+  return close;
 }

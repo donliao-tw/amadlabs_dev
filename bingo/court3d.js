@@ -563,7 +563,6 @@ function createCourt(host, actorHost, coaches) {
   var quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // 各段長度 (ms)：跳進場、拋球蓄力、擊球定格、殺球飛行、停留、跳回去
   var IN = quick ? 150 : 750, LOAD = quick ? 250 : 1250, FREEZE = quick ? 300 : 1500, FLY = 150, HOLD = 450, OUT = quick ? 150 : 700;
-  var CUT_IN = quick ? 0 : 1500; // 立繪與球場擊球定格分開計時
   var FAST = 4;                               // 擊球後的動作用 4 倍速播
 
   var aura = createCoachAura(actors);
@@ -637,9 +636,7 @@ function createCourt(host, actorHost, coaches) {
     });
 
     if (shot) {
-      var p = players[shot.coach], elapsed = t - shot.start;
-      // 立繪期間停在碰球那一幀，切回球場才開始原本的 FREEZE。
-      var e = elapsed < IN + LOAD ? elapsed : Math.max(IN + LOAD, elapsed - CUT_IN);
+      var p = players[shot.coach], e = t - shot.start;
       p.tag.visible = true;
       if (e < IN) {
         leap(p, shot.from, spot(), e / IN, 190);
@@ -651,15 +648,16 @@ function createCourt(host, actorHost, coaches) {
         pose(p, 0, a < 0.75 ? a / 0.75 * 3.8 : 3.8 - (a - 0.75) / 0.25 * 1.0, 0.35, SMASH.from + a * (SMASH.hit - SMASH.from));
         p.legs.forEach(function (leg, n) { leg.rotation.x = jump * (n ? -0.5 : 0.7); });
         // 球從上方掉下來，球頭朝下，正好落在拍面上
-        if (!quick) aura.update(p, elapsed, 0.3 + a * 0.7);
+        if (!quick) aura.update(p, e, 0.3 + a * 0.7);
         shuttle.visible = false;
         showHandShuttle(shot.headPx, (1 - a) * 240, a * 2);
       } else if (e < IN + LOAD + FREEZE) {   // 拍子碰到球：定格＋擊氣
         place(p, spot(), (p.model ? 0 : 0.95) + shot.lift);
         pose(p, 0, 2.8, 0.35, SMASH.hit);
         showHandShuttle(shot.headPx, 0, 2);
-        if (!quick) aura.update(p, elapsed, 1);
+        if (!quick) aura.update(p, e, 1);
       } else if (e < IN + LOAD + FREEZE + FLY) {
+        if (shot.closeStrip) { shot.closeStrip(); shot.closeStrip = null; }
         aura.hide();
         handShuttle.visible = false;
         shuttle.visible = true;
@@ -721,8 +719,9 @@ function createCourt(host, actorHost, coaches) {
       trail.visible = false; tailLength = 0;
       aura.start(coachIndex, flow);
       shot = { lift: lift, coach: coachIndex, number: number, done: done, hit: hit, to: to, headPx: headPx, from: slot(coachIndex), start: performance.now() };
-      if (CUT_IN) playCutIn(coachIndex, IN + LOAD, CUT_IN);
-      shot.backup = setTimeout(finish, IN + LOAD + CUT_IN + FREEZE + FLY + 1500);   // 分頁在背景時動畫會暫停，仍要能結束
+      // 橫幅與擊球定格共用同一段時間，收起橫幅的當幀就出球。
+      if (!quick) shot.closeStrip = playCutIn(coachIndex, IN + LOAD, FREEZE);
+      shot.backup = setTimeout(finish, IN + LOAD + FREEZE + FLY + 1500);   // 分頁在背景時動畫會暫停，仍要能結束
     }
   };
 }
