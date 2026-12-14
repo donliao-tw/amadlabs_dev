@@ -13,7 +13,7 @@ function createRunaway(host, number, home, duration, dismiss) {
   const lerp=(a,b,u)=>a+(b-a)*u;
   const points=[home()];
   const runAt=1150;
-  const hops=duration>3000?5:3;
+  const hops=Math.round((duration-runAt)/500);
   for(let i=1;i<=hops;i++){
     const prev=points[i-1];
     let x,y;
