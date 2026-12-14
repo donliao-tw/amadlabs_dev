@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>羽你 BINGO｜互動賓果抽號遊戲</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="cutin.css">
 <style>
 /* 不連任何外部網站：整個 bingo 資料夾帶走，沒網路時雙擊 index.html 即可玩。 */
 :root {
@@ -242,6 +243,7 @@ table.log input { width: 90px; font-size: 22px; }
     </div>
     <div class="slots" id="coachButtons"></div>
     <div id="actors"></div>
+    <div id="cutin" aria-hidden="true"></div>
   </section>
 
   <!-- 結束 -->
@@ -256,6 +258,8 @@ table.log input { width: 90px; font-size: 22px; }
 <script src="coach-art.js"></script>
 <script src="coach-models.js"></script>
 <script src="model3d.js"></script>
+<script src="faces.js"></script>
+<script src="cutin.js"></script>
 <script src="court3d.js"></script>
 <script>
 "use strict";
@@ -625,6 +629,7 @@ function draw(who) {
   ball.textContent = "?";
   renderGame();
   function land() {
+    $("cutin").replaceChildren();
     rolling = false;
     lockUntil = Date.now() + 700;
     ball.className = "ball num";
@@ -633,6 +638,7 @@ function draw(who) {
     renderGame();
   }
   if (court) { court.play(coach, picked, land); return; }
+  playCutIn(coach, 0, 1500);
   var step = 0;              // 沒有 3D 時：數字滾動
   (function roll() {
     if (step < 22) {

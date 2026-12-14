@@ -692,6 +692,7 @@ function createCourt(host, actorHost, coaches) {
       landedOn = null;
       beam.visible = false; beamFrom = null;
       shot = { coach: coachIndex, number: number, done: done, hit: hit, to: to, headPx: headPx, from: slot(coachIndex), start: performance.now() };
+      playCutIn(coachIndex, IN + LOAD, FREEZE);
       shot.backup = setTimeout(finish, IN + LOAD + FREEZE + FLY + 1500);   // 分頁在背景時動畫會暫停，仍要能結束
     }
   };

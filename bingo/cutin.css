@@ -1,0 +1,84 @@
+#cutin {
+  position:absolute; inset:0; z-index:2; overflow:hidden; pointer-events:none;
+}
+.special {
+  position:absolute; inset:0; background:#040822ad; overflow:hidden;
+  --ink:#080d25;
+  animation:cut-panel var(--time) var(--delay) both;
+}
+.special .strip {
+  position:absolute; inset:0 -50px; transform:skewY(-5deg);
+  top:130px; bottom:130px; overflow:hidden;
+  background: radial-gradient(circle at 34% 55%,white, var(--light) 11%,var(--tone) 35%,var(--ink) 95%);
+  border-block:9px solid white;
+  box-shadow:0 0 0 12px var(--ink),0 0 0 16px var(--tone);
+}
+.special .strip::after {
+  content:""; position:absolute; inset:0;
+  background:radial-gradient(#07082480 1.9px,transparent 2.5px) 0 0/8px 8px;
+  mask-image:linear-gradient(10deg,black, transparent 55%,black);
+}
+.special .rays {
+  position:absolute; width:1600px; top:-180px; left:330px; overflow:visible;
+}
+.special .rays g { animation:cut-burst var(--time) var(--delay) both; }
+.special .hero {
+  position:absolute; top:24px; left:800px; transform-origin:50% 0;
+  filter:drop-shadow(5px 3px white) drop-shadow(-4px -2px white) drop-shadow(10px 7px var(--ink));
+  animation:cut-hero var(--time) var(--delay) both;
+}
+.special .hero img, .special .swing, .special .swing svg { position:absolute; }
+.special .swing { animation:cut-swing var(--time) var(--delay) both; }
+@keyframes cut-panel {
+  0% { clip-path:polygon(0 58%,100% 42%,100% 42%,0 58%); }
+  13%,86% { clip-path:polygon(0 0,100% -16%,100% 100%,0 116%); }
+  100% { clip-path:polygon(0 58%,100% 42%,100% 42%,0 58%); }
+}
+@keyframes cut-burst {
+  from { transform:scale(.55) rotate(var(--tilt)); }
+  27% { transform:scale(1); }
+  85% { transform:scale(1.24) rotate(var(--tilt)); }
+  to { transform:scale(2); }
+}
+.special .face {position:absolute;left:0;top:0;overflow:visible}
+.special .react {animation:react var(--time) var(--delay) both}
+.special .face :is(.iris,.anger,.mouth,.brow,.twinkle,.glint) {
+  transform-box:fill-box; transform-origin:center;
+  animation:flare 260ms ease-in-out var(--delay) infinite alternate;
+}
+.special .face .fire {animation:burn 105ms ease-in-out var(--delay) infinite alternate;filter:drop-shadow(0 0 3px orangered)}
+.special .face .anger {animation:rage 200ms ease-in-out var(--delay) infinite alternate}
+.special .face .mouth {animation:shout 205ms ease-in-out var(--delay) infinite alternate}
+.special .face .brow {animation:frown 230ms ease-in-out var(--delay) infinite alternate}
+.special .face .glint {animation:shine 540ms ease-in-out var(--delay) infinite alternate}
+.special .face .wind,.special .face .star,.special .face .twinkle {animation:spin 680ms linear var(--delay) infinite}
+.special .face .bolt {animation:flare 90ms ease-in-out var(--delay) infinite alternate}
+.special .ember {
+  position:absolute;bottom:-210px;width:180px;height:440px;
+  border-radius:100% 0 65% 35%;transform-origin:bottom;
+  background:radial-gradient(ellipse at 50% 90%,#fffead 20%,#ffcc00 44%,#ff4900 58%,#ff1600 75%);
+  box-shadow:0 0 45px #ff4800;
+  animation:dance var(--pace) var(--delay) infinite alternate ease-in-out;
+}
+@keyframes dance {
+  from {transform:translateY(calc(-1 * var(--rise))) skew(-9deg) scale(.75,.78)}
+  55% {transform:translateY(calc(-1 * var(--rise))) skew(8deg) scale(1.18,.98)}
+  to {transform:translateY(calc(-1 * var(--rise))) skew(-4deg) scale(1.32,1.14)}
+}
+@keyframes cut-hero {
+  0% {transform:translate(-150%,110px) scale(2.2) rotate(var(--tilt))}
+  19% {transform:translate(-50%,55px) scale(3.3) rotate(-3deg)}
+  31% {transform:translate(-50%,-32px) scale(4.48) rotate(1deg)}
+  42% {transform:translate(-50%,0) scale(4.12) rotate(-1deg)}
+  83% {transform:translate(-50%,-34px) scale(4.55) rotate(2deg)}
+  100% {transform:translate(80%,-300px) scale(6) rotate(15deg)}
+}
+@keyframes cut-swing {from {transform:rotate(0)} 27%,80% {transform:rotate(54deg)} to {transform:rotate(138deg)}}
+@keyframes react {0%,18% {opacity:0} 25%,100% {opacity:1}}
+@keyframes flare {from {transform:scale(.8)} to {transform:scale(1.16)}}
+@keyframes burn {from {transform:skewX(-9deg) scale(.92,.87)} to {transform:skewX(6deg) scale(1.06,1.15)}}
+@keyframes rage {from {transform:scale(.76) rotate(-7deg)} to {transform:scale(1.18) rotate(9deg)}}
+@keyframes shout {from {transform:scale(1,.66)} to {transform:scale(1.04,1.12)}}
+@keyframes frown {from {transform:translateY(-3px) rotate(-8deg)} to {transform:translateY(1px) rotate(3deg)}}
+@keyframes shine {from {opacity:.06} to {opacity:.98}}
+@keyframes spin {to {transform:rotate(360deg)}}

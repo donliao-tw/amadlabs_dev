@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>羽你 BINGO｜教練表情試播</title>
+<link rel="stylesheet" href="cutin.css">
+<style>
+* {box-sizing:border-box}
+body {margin:0;background:#080d25;color:white;font-family:"Microsoft JhengHei",sans-serif;overflow:hidden}
+main {position:absolute;left:50%;top:50%;width:1600px;height:900px;background:radial-gradient(ellipse,#204772,#080d25)}
+header,nav {display:flex;align-items:center;gap:16px;position:absolute;left:60px;right:60px;z-index:3}
+header {top:26px;font-size:26px;letter-spacing:2px}
+strong {color:#ffdf54;margin-right:auto}
+nav {bottom:24px}
+button {color:white;font:700 25px "Microsoft JhengHei",sans-serif;cursor:pointer;background:#111a36;border:2px solid #8395b1;padding:12px 20px;border-radius:12px;flex:1}
+button:hover,button[aria-pressed=true] {color:#080d25;background:#ffdf54;border-color:#ffdf54}
+header button {flex:none}
+@media (max-aspect-ratio: 1/1) {
+  header {top:-230px;font-size:0}
+  header strong,header button {font-size:62px}
+  nav {top:950px; bottom:auto; display:grid;grid-template-columns:repeat(4,1fr);gap:30px}
+  nav button {font-size:58px;padding:40px 0}
+}
+</style>
+<main>
+<header><strong>羽你 BINGO　／　表情試播</strong>按 1–7 選教練，空白鍵重播<button id="all">連播七位</button></header>
+<div id="cutin" aria-hidden="true"></div>
+<nav></nav>
+</main>
+<script src="coaches.js"></script>
+<script src="coach-art.js"></script>
+<script src="faces.js"></script>
+<script src="cutin.js"></script>
+<script>
+const stage = document.querySelector("main");
+function fit() {
+  stage.style.transform = "translate(-50%,-50%) scale(" + Math.min(innerWidth/1600,innerHeight/900) + ")";
+}
+fit();
+addEventListener("resize",fit);
+let timer, current = 0;
+const buttons = COACHES.map((coach,i)=>{
+  const button = document.createElement("button");
+  button.textContent = (i+1)+"　"+coach.name+"教練";
+  button.onclick = ()=>show(i);
+  document.querySelector("nav").append(button);
+  return button;
+});
+function show(i, sequence=false, still=false) {
+  clearTimeout(timer);
+  current = i;
+  buttons.forEach((b,n)=>b.setAttribute("aria-pressed",n===i));
+  playCutIn(i,0,1500,true);
+  function hold() {
+    document.querySelector("#cutin").getAnimations({subtree:true}).forEach(a=>{
+      a.pause();
+      a.currentTime=800;
+    });
+  }
+  if (still) hold();
+  else if (sequence && i+1<buttons.length) timer=setTimeout(()=>show(i+1,true),1500);
+  else document.querySelector(".special").addEventListener("animationend",e=>{if(e.target===e.currentTarget) hold()});
+}
+document.querySelector("#all").onclick=()=>show(0,true);
+addEventListener("keydown",e=>{
+  if (e.code==="Space") {e.preventDefault();show(current)}
+  if (/^[1-7]$/.test(e.key)) show(Number(e.key)-1);
+});
+show(0,!matchMedia("(prefers-reduced-motion: reduce)").matches,matchMedia("(prefers-reduced-motion: reduce)").matches);
+</script>
+</html>
