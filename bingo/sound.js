@@ -5,9 +5,10 @@
 function createGameSound(music,button,isPlaying){
   let ctx,noise,bus,timer,enabled=true;
   try { enabled=localStorage.getItem("bingo.music")!=="off"; } catch {}
-  const accent=new Audio("reveal.mp3");
+  const windLevel=.28;
+  const accent=new Audio("reveal.mp3?v=wind1");
   accent.preload="auto";
-  accent.volume=.54;
+  accent.volume=.24*windLevel;
   let revealBuffer;
   const bytes=location.protocol==="file:" ? null :
     fetch(accent.src).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
@@ -122,11 +123,6 @@ function createGameSound(music,button,isPlaying){
   // Start at the actual video reveal, even if the video took time to load.
   function reveal(){
     if(!bus || !enabled || document.hidden)return;
-    const t=ctx.currentTime, gain=bus.score.gain;
-    gain.setValueAtTime(1,t);
-    gain.linearRampToValueAtTime(.13,t+.015);
-    gain.setValueAtTime(.13,t+.5);
-    gain.linearRampToValueAtTime(1,t+.95);
     if(!revealBuffer){
       accent.currentTime=0;
       accent.play().catch(()=>{});
@@ -134,10 +130,10 @@ function createGameSound(music,button,isPlaying){
     }
     const src=ctx.createBufferSource(), level=ctx.createGain();
     src.buffer=revealBuffer;
-    level.gain.value=2.25;
+    level.gain.value=windLevel;
     src.connect(level).connect(bus);
     bus.sources.push(src);
-    src.start(t);
+    src.start(ctx.currentTime);
   }
   document.addEventListener("coach-reveal",reveal);
   function impact(){
