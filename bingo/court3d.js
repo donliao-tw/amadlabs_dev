@@ -368,10 +368,26 @@ function createCourt(host, actorHost, coaches) {
   function facing(model, m) {
     // 模型剛組好時是綁骨架的站姿，臉朝 +z：由此得出頭骨自己的「正前方」
     var nose = new THREE.Vector3(0, 0, 1).applyQuaternion(headTurn(model, m.bones.Head).invert());
-    model.mixer.setTime(SMASH.rest);
-    va.copy(nose).applyQuaternion(headTurn(model, m.bones.Head));
-    model.rest = Math.atan2(va.x, va.z);
+    function face(walking, time) {
+      useClip(model, walking);
+      model.mixer.setTime(time);
+      va.copy(nose).applyQuaternion(headTurn(model, m.bones.Head));
+      return Math.atan2(va.x, va.z);
+    }
+    model.rest = face(false, SMASH.rest);
+    model.walkRest = model.walkAction ? face(true, 0) : model.rest;
     model.smash = SMASH.dir * Math.PI / 180;
+  }
+  function useClip(model, walking) {           // 待命走路 / 跳殺，只讓其中一段生效
+    walking = walking && !!model.walkAction;
+    model.walkAction && (model.walkAction.enabled = walking);
+    model.smashAction.enabled = !walking;
+  }
+  function inPlace(clip) {                     // 鎖住水平位移，原地動作
+    clip.tracks.forEach(function (track) {
+      if (track.name !== "Hips.position") return;
+      for (var k = 0; k < track.values.length; k += 3) { track.values[k] = track.values[0]; track.values[k + 2] = track.values[2]; }
+    });
   }
   var players = coaches.map(function (coach) {
     var root = new THREE.Group(), yaw = new THREE.Group();
@@ -381,17 +397,16 @@ function createCourt(host, actorHost, coaches) {
     if (data) {                                // 3D 模型：轉身、跳殺用模型自帶的動畫
       var m = buildCoachModel(data);
       var smash = m.clips[SMASH.clip];
-      smash.tracks.forEach(function (track) {  // 鎖住水平位移，原地起跳
-        if (track.name !== "Hips.position") return;
-        for (var k = 0; k < track.values.length; k += 3) { track.values[k] = track.values[0]; track.values[k + 2] = track.values[2]; }
-      });
-      var racketHead = attachRacket(m, 0.9).userData.head;
+      var walk = m.clips.filter(function (c) { return /walk/i.test(c.name); })[0];
+      inPlace(smash);
+      if (walk) inPlace(walk);
+      var racket = attachRacket(m, 0.9), racketHead = racket.userData.head;
       m.root.scale.setScalar(BODY_H / m.height);
       root.rotation.x = 0.2;
       yaw.add(m.root);
       var mixer = new THREE.AnimationMixer(m.root);
-      mixer.clipAction(smash).play();
-      model = { mixer: mixer, root: m.root };
+      model = { mixer: mixer, root: m.root, racket: racket, smashAction: mixer.clipAction(smash).play() };
+      if (walk) model.walkAction = mixer.clipAction(walk).play();
       facing(model, m);
       arm = new THREE.Group();
       arm.userData.head = racketHead;
@@ -455,6 +470,8 @@ function createCourt(host, actorHost, coaches) {
   /* arm：0.25 自然下垂、3.8 舉到頭後蓄力、0.7 殺球收拍 */
   function pose(player, yaw, arm, armOut, clipTime) {
     if (player.model) {                        // 模型正面朝 +z：yaw = π 時面向觀眾
+      player.model.racket.visible = true;
+      useClip(player.model, false);
       player.model.mixer.setTime(clipTime === undefined ? SMASH.rest : clipTime);
       // 開始拉拍後 0.25 秒內，從「面向觀眾」的修正漸變到「拍頭朝號碼」的修正
       var md = player.model, w = clipTime === undefined ? 0 : Math.min(1, Math.max(0, (clipTime - SMASH.from) / 0.25));
@@ -470,6 +487,16 @@ function createCourt(host, actorHost, coaches) {
     player.arm.rotation.set(arm, 0, armOut);
   }
   function wait(player, i, t) {
+    var md = player.model;
+    if (md && md.walkAction) {                 // 待命：原地走路、不拿球拍、看鏡頭
+      place(player, slot(i), 0);
+      md.racket.visible = false;
+      useClip(md, true);
+      md.mixer.setTime(quick ? 0 : t / 1000 + i * 0.37);
+      player.yaw.rotation.y = 2 * Math.PI - md.walkRest;
+      player.tag.visible = false;
+      return;
+    }
     place(player, slot(i), quick ? 0 : Math.max(0, Math.sin(t / 420 + i * 0.9)) * 0.05);
     pose(player, Math.PI, 0.25, 0.45);
     player.legs.forEach(function (leg) { leg.rotation.x = 0; });
