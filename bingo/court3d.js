@@ -240,14 +240,31 @@ function createCourt(host, actorHost, coaches) {
   ring.visible = false;
   scene.add(ring);
 
-  /* 殺球拖尾 */
-  var trail = [];
-  for (var ti = 0; ti < 8; ti++) {
-    var dot = new THREE.Mesh(new THREE.SphereGeometry(0.2 - ti * 0.018, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffd87a, transparent: true, opacity: 0.8 - ti * 0.09 }));
-    dot.visible = false;
-    scene.add(dot);
-    trail.push(dot);
+  /* 殺球光束：從擊球點直線拉到球，尾細頭粗，中心白、外圈金 */
+  var beam = new THREE.Group();
+  // 背景偏亮，用一般混色＋飽和色（加色混合在亮底上看不出來）；由外往內畫
+  // 粗細幾乎一致：近大遠小交給透視，看起來像往畫面裡射出去的光柱
+  [[0.5, 0.6, 0xff5a1f, 0.3], [0.24, 0.3, 0xffa51f, 0.8], [0.08, 0.11, 0xfffbe8, 1]].forEach(function (b, n) {
+    var g = new THREE.CylinderGeometry(b[1], b[0], 1, 18, 1, true);
+    g.translate(0, 0.5, 0);                    // y 0 = 尾（擊球點），y 1 = 頭（球）
+    var mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: b[2], transparent: true,
+      depthWrite: false, side: THREE.DoubleSide }));
+    mesh.userData.alpha = b[3];
+    mesh.renderOrder = 5 + n;
+    beam.add(mesh);
+  });
+  beam.visible = false;
+  scene.add(beam);
+  var beamDir = new THREE.Vector3();
+  function showBeam(tail, head, alpha) {
+    beamDir.subVectors(head, tail);
+    var len = beamDir.length();
+    beam.visible = alpha > 0 && len > 0.01;
+    if (!beam.visible) return;
+    beam.position.copy(tail);
+    beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), beamDir.normalize());
+    beam.scale.set(1, len, 1);
+    beam.children.forEach(function (m) { m.material.opacity = m.userData.alpha * alpha; });
   }
 
   /* 教練層 */
@@ -532,7 +549,7 @@ function createCourt(host, actorHost, coaches) {
   }
   var headPos = new THREE.Vector3();
   var shot = null, returning = [], landedAt = -1e9, landedOn = null;
-  var UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), history = [];
+  var UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), beamFrom = null, beamTo = null, beamTail = new THREE.Vector3();
 
   function finish() {
     if (!shot) return;
@@ -542,7 +559,7 @@ function createCourt(host, actorHost, coaches) {
     showFx(-1);
     handShuttle.visible = false;
     shuttle.visible = false;
-    trail.forEach(function (d) { d.visible = false; });
+    beamFrom = s.hit; beamTo = s.to;
     returning[s.coach] = performance.now() + HOLD;
     landedAt = performance.now();
     landedOn = tiles[s.number - 1];
@@ -577,7 +594,6 @@ function createCourt(host, actorHost, coaches) {
         // 球從上方掉下來，球頭朝下，正好落在拍面上
         shuttle.visible = false;
         showHandShuttle(shot.headPx, (1 - a) * 240, a * 2);
-        history.length = 0;
       } else if (e < IN + LOAD + FREEZE) {   // 拍子碰到球：定格＋擊氣
         place(p, spot(), p.model ? 0 : 0.95);
         pose(p, 0, 2.8, 0.35, SMASH.hit);
@@ -591,14 +607,17 @@ function createCourt(host, actorHost, coaches) {
         place(p, spot(), p.model ? 0 : 0.95 * Math.max(0, 1 - f * 2.2));
         pose(p, 0, Math.max(0.7, 2.8 - f * 14), 0.35, Math.min(SMASH.end, SMASH.hit + after / 1000 * FAST));
         p.legs.forEach(function (leg) { leg.rotation.x = 0; });
-        var prev = shuttle.position.clone();
-        shot.curve.getPoint(1 - Math.pow(1 - f, 1.8), shuttle.position);   // 出手最快
-        dir.subVectors(prev, shuttle.position).normalize();
-        if (dir.lengthSq()) shuttle.quaternion.setFromUnitVectors(UP, dir);
-        history.unshift(prev);
-        history.length = Math.min(history.length, trail.length);
-        trail.forEach(function (d, n) { d.visible = n < history.length; if (d.visible) d.position.copy(history[n]); });
+        shuttle.position.lerpVectors(shot.hit, shot.to, 1 - Math.pow(1 - f, 1.6));   // 直線，出手最快
+        dir.subVectors(shot.hit, shot.to).normalize();
+        shuttle.quaternion.setFromUnitVectors(UP, dir);                            // 球頭朝前
+        beamTail.copy(shuttle.position).addScaledVector(dir, 0.5);                // 光束停在球後面，不蓋住球
+        showBeam(shot.hit, beamTail, Math.min(1, f * 4));
       } else finish();
+    }
+    if (!shot) {
+      var fade = (t - landedAt) / 450;                     // 打中後：光束尾巴追上號碼並淡掉
+      if (beamFrom && fade < 1) showBeam(beamTail.lerpVectors(beamFrom, beamTo, Math.pow(fade, 0.6)), beamTo, 1 - fade);
+      else { beam.visible = false; beamFrom = null; }
     }
 
     var since = (t - landedAt) / 700;
@@ -642,15 +661,10 @@ function createCourt(host, actorHost, coaches) {
       var headPx = { x: headPos.x, y: headPos.y };
       var hit = actorToCourt(headPx.x, headPx.y) || SPOT.clone().add(new THREE.Vector3(0.45, 3.5, 0));
       var to = tile.userData.home.clone().add(new THREE.Vector3(0, 0, 0.55));
-      // 控制點左右偏移，球會拐一下才進目標，落點不會一出手就看穿
-      var sway = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 1.5);   // 殺球偏直
-      var curve = new THREE.CubicBezierCurve3(hit,
-        new THREE.Vector3(sway, hit.y + 2.2, -0.5),
-        new THREE.Vector3(to.x - sway * 0.5, to.y + 0.8, to.z + 2.5),
-        to);
       delete returning[coachIndex];
       landedOn = null;
-      shot = { coach: coachIndex, number: number, done: done, hit: hit, headPx: headPx, curve: curve, from: slot(coachIndex), start: performance.now() };
+      beam.visible = false; beamFrom = null;
+      shot = { coach: coachIndex, number: number, done: done, hit: hit, to: to, headPx: headPx, from: slot(coachIndex), start: performance.now() };
       shot.backup = setTimeout(finish, IN + LOAD + FREEZE + FLY + 1500);   // 分頁在背景時動畫會暫停，仍要能結束
     }
   };
