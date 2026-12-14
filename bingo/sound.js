@@ -5,10 +5,10 @@
 function createGameSound(music,button,isPlaying){
   let ctx,noise,bus,timer,enabled=true;
   try { enabled=localStorage.getItem("bingo.music")!=="off"; } catch {}
-  const windLevel=.28;
-  const accent=new Audio("reveal.mp3?v=wind1");
+  const revealLevel=.19;
+  const accent=new Audio("reveal.mp3?v=arcade1");
   accent.preload="auto";
-  accent.volume=.24*windLevel;
+  accent.volume=.24*revealLevel;
   let revealBuffer;
   const bytes=location.protocol==="file:" ? null :
     fetch(accent.src).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
@@ -130,7 +130,7 @@ function createGameSound(music,button,isPlaying){
     }
     const src=ctx.createBufferSource(), level=ctx.createGain();
     src.buffer=revealBuffer;
-    level.gain.value=windLevel;
+    level.gain.value=revealLevel;
     src.connect(level).connect(bus);
     bus.sources.push(src);
     src.start(ctx.currentTime);
