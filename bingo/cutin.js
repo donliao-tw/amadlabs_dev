@@ -68,7 +68,11 @@ function playCutIn(index, delay, duration) {
   video.preload = "auto";
   video.src = "effects/" + (index + 1) + ".mp4";
   const strip = comicStrip(index, video);
-  video.onplaying = () => strip.classList.add("playing");
+  video.addEventListener("playing", () => {
+    if (!strip.isConnected) return;
+    strip.classList.add("playing");
+    strip.dispatchEvent(new Event("coach-reveal", {bubbles:true}));
+  }, {once:true});
   document.getElementById("cutin").replaceChildren(strip);
   setTimeout(() => {
     if (video.isConnected) video.play().catch(() => strip.remove());

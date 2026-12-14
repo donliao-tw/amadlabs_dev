@@ -46,13 +46,15 @@ function createGameSound(music,button,isPlaying){
       music.pause();
       bus=ctx.createGain();
       bus.sources=[];
+      bus.score=ctx.createGain();
+      bus.score.connect(bus);
       bus.gain.value=.24;
       bus.connect(ctx.destination);
       status();
       return true;
     } catch { stop();sync();return false; }
   }
-  function play(at,len,type,hz,to,level,attack=.005){
+  function play(at,len,type,hz,to,level,attack=.005,dest=bus){
     const src=type==="noise"?ctx.createBufferSource():ctx.createOscillator();
     let output=src;
     if(type==="noise"){
@@ -68,13 +70,13 @@ function createGameSound(music,button,isPlaying){
     env.gain.setValueAtTime(0,at);
     env.gain.linearRampToValueAtTime(level,at+attack);
     env.gain.exponentialRampToValueAtTime(.0001,at+len);
-    output.connect(env).connect(bus);
+    output.connect(env).connect(dest);
     src.start(at);src.stop(at+len+.01);
     bus.sources.push(src);
   }
-  function note(t,n,len,level,type="triangle"){
+  function note(t,n,len,level,type="triangle",dest=bus){
     const hz=440*2**((n-69)/12);
-    play(t,len,type,hz,hz,level);
+    play(t,len,type,hz,hz,level,.005,dest);
   }
   function finish(ms){timer=setTimeout(()=>{stop();sync()},ms)}
   function chase(strikeMs){
@@ -88,18 +90,17 @@ function createGameSound(music,button,isPlaying){
     for(let i=0;i<Math.round(d/beat)*2;i++){
       const u=t+i*beat/2,root=bass[Math.floor(i/6)%4];
       if(i%2===0){
-        play(u,.23,"sine",156,41,.52);
-        note(u,root-12,.32,.32);
+        play(u,.23,"sine",156,41,.52,.005,bus.score);
+        note(u,root-12,.32,.32,"triangle",bus.score);
       }
-      if(i%4===2)play(u,.15,"noise",1650,580,.46);
-      play(u,.079,"noise",8200,4600,.15);
-      note(u,root+12+riff[i%8],.23,.2);
-      if(i%4===1 || i%4===3)note(u,root+7,.14,.12,"square");
+      if(i%4===2)play(u,.15,"noise",1650,580,.46,.005,bus.score);
+      play(u,.079,"noise",8200,4600,.15,.005,bus.score);
+      note(u,root+12+riff[i%8],.23,.2,"triangle",bus.score);
+      if(i%4===1 || i%4===3)note(u,root+7,.14,.12,"square",bus.score);
     }
     if(d>1.5){
-      // Shoes scamper, then a rushing cut-in and a rising charge.
+      // Shoes scamper, then a rising charge before the smash.
       for(let j=0;j<7;j++)play(t+1.15+j*.081,.078,"sine",j%2?560:410,135,.27);
-      play(t+d*.49,.47,"noise",410,5200,.34,.18);
       play(t+d-.57,.56,"triangle",180,1250,.22,.45);
       play(t+d-.36,.35,"noise",450,4600,.36,.29);
     }
@@ -108,6 +109,32 @@ function createGameSound(music,button,isPlaying){
     play(t+d,.125,"noise",5400,800,.83);
     finish(strikeMs+1800);
   }
+  // The strip slides open in 130 ms. Land the metallic accent as the face appears.
+  function reveal(){
+    if(!bus || !enabled || document.hidden)return;
+    const t=ctx.currentTime, hit=t+.086, gain=bus.score.gain;
+    gain.setValueAtTime(1,t);
+    gain.linearRampToValueAtTime(.19,t+.025);
+    gain.setValueAtTime(.19,t+.35);
+    gain.linearRampToValueAtTime(1,t+.94);
+    play(t,.17,"noise",620,8400,.72,.067);
+    play(t,.105,"triangle",392,2270,.22,.078);
+    play(hit,.085,"noise",8900,2600,.8,.001);
+    play(hit,.26,"sine",142,43,.49,.003);
+    // Inharmonic resonances, a beating pair and two short reflections.
+    const partials=[
+      [987.77,.43,1.58],[993,.19,1.34],[1587,.31,1.12],
+      [2423,.22,.83],[3796,.12,.44],[5810,.08,.24]
+    ];
+    for(const [freq,level,decay] of partials){
+      play(hit,decay,"sine",freq,freq*.997,level,.002);
+      if(freq<3000){
+        play(hit+.105,decay*.84,"sine",freq*.998,freq,.18*level,.012);
+        play(hit+.228,decay*.69,"sine",freq,freq*.996,.09*level,.018);
+      }
+    }
+  }
+  document.addEventListener("coach-reveal",reveal);
   function impact(){
     if(!bus)return;
     const t=ctx.currentTime;
