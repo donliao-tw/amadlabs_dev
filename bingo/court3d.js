@@ -420,7 +420,28 @@ function createCourt(host, actorHost, coaches) {
   //   rest 準備姿勢、from 開始拉拍、hit 拍頭揮到最高點（擊球）、end 收拍落地
   //   dir  出球方向（模型座標，度，0 = 正面）：揮拍擊球時拍頭的移動方向，和原動畫起跳的位移方向一致
   // 換動畫要重量，量法見 bingo-src/make_model.py 的說明
-  var SMASH = { rest: 0.05, from: 0.3, hit: 1.55, end: 2.0, dir: 80 };
+  //   cock 拍子沉到背後、還沒往上揮的那格（定格用）
+  var SMASH = { rest: 0.05, from: 0.3, cock: 1.3, hit: 1.55, end: 2.0, dir: 80 };
+  /* 在原動畫上再加的弓身：w = 1 背往後拱、拍子再往後沉；w < 0 揮下去時往前甩
+     （軸是 Mixamo 骨頭的區域座標，對著這段跳殺逐格試出來的） */
+  var ARCH_AXIS = new THREE.Vector3(-1, 0, 0.45).normalize(), ARM_AXIS = new THREE.Vector3(0, 1, 0), archQ = new THREE.Quaternion();
+  // 動畫時間不變時 mixer 不會重寫骨頭，所以每次設定動畫前要先把上一次加的弓身扣回去，否則會一直累加。
+  function archBones(model, spine, arm) {      // 角度（弧度）；同軸旋轉加負角度即可還原
+    ["Spine", "Spine1", "Spine2"].forEach(function (n) {
+      model.bones[n].quaternion.multiply(archQ.setFromAxisAngle(ARCH_AXIS, spine));
+    });
+    model.bones.RightArm.quaternion.multiply(archQ.setFromAxisAngle(ARM_AXIS, arm));
+  }
+  function unarch(model) {
+    if (model.arch) archBones(model, -model.arch[0], -model.arch[1]);
+    model.arch = null;
+  }
+  function arch(model, w) {                    // 呼叫前已 unarch 並設好動畫時間
+    if (!w) return;
+    model.arch = [0.17 * w, 0.38 * Math.max(0, w)];
+    archBones(model, model.arch[0], model.arch[1]);
+  }
+  var WHIP = -0.35;                            // 擊球瞬間的前甩量
   /* 朝向修正（模型座標裡的水平角度，0 = +z）：
      rest  待命時臉的方向 → 轉成看鏡頭
      smash 出球方向 → 轉成朝向號碼牌（跳殺是側身動作，身體正面和出球方向差很多） */
@@ -435,7 +456,7 @@ function createCourt(host, actorHost, coaches) {
     var nose = new THREE.Vector3(0, 0, 1).applyQuaternion(headTurn(model, m.bones.Head).invert());
     function face(walking, time) {
       useClip(model, walking);
-      model.mixer.setTime(time);
+      unarch(model); model.mixer.setTime(time);
       va.copy(nose).applyQuaternion(headTurn(model, m.bones.Head));
       return Math.atan2(va.x, va.z);
     }
@@ -545,11 +566,12 @@ function createCourt(host, actorHost, coaches) {
     player.legs.forEach(function (leg, n) { leg.rotation.x = Math.sin(f * Math.PI) * (n ? -0.9 : 0.9); });
   }
   /* arm：0.25 自然下垂、3.8 舉到頭後蓄力、0.7 殺球收拍 */
-  function pose(player, yaw, arm, armOut, clipTime) {
+  function pose(player, yaw, arm, armOut, clipTime, bendW) {
     if (player.model) {                        // 模型正面朝 +z：yaw = π 時面向觀眾
       player.model.racket.visible = true;
       useClip(player.model, false);
-      player.model.mixer.setTime(clipTime === undefined ? SMASH.rest : clipTime);
+      unarch(player.model); player.model.mixer.setTime(clipTime === undefined ? SMASH.rest : clipTime);
+      arch(player.model, bendW || 0);
       // 開始拉拍後 0.25 秒內，從「面向觀眾」的修正漸變到「拍頭朝號碼」的修正
       var md = player.model, w = clipTime === undefined ? 0 : Math.min(1, Math.max(0, (clipTime - SMASH.from) / 0.25));
       var diff = Math.atan2(Math.sin(md.smash - md.rest), Math.cos(md.smash - md.rest));
@@ -573,7 +595,7 @@ function createCourt(host, actorHost, coaches) {
       place(player, slot(i,player.focus), 0);
       md.racket.visible = false;
       useClip(md, true);
-      md.mixer.setTime(quick ? 0 : t / 1000 + i * 0.37);
+      unarch(md); md.mixer.setTime(quick ? 0 : t / 1000 + i * 0.37);
       player.yaw.rotation.y = 2 * Math.PI - md.walkRest;
       player.tag.visible = false;
       return;
@@ -590,7 +612,64 @@ function createCourt(host, actorHost, coaches) {
   var STRIP_END = IN + LOAD + STRIP;
   var STRIKE = STRIP_END + (quick ? 0 : 500);
   var IMPACT = STRIKE + FLY;
+  var SWING = quick ? 60 : 110;
+  var HITSTOP = quick ? 0 : 70;               // 擊中後教練停頓的時間，打擊感               // 定格結束後，從拍子在背後揮到擊球點只花這麼久
   var FAST = 4;                               // 擊球後的動作用 4 倍速播
+  function smooth(x) { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }
+
+  /* 擊球特效（教練層，像素）：閃光、衝擊環、放射速度線；畫面震動 */
+  var glowTex = canvasTexture(128, 128, function (g) {
+    var r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, "#ffffff"); r.addColorStop(0.25, "#fff6c8"); r.addColorStop(0.55, "#ffc23d88"); r.addColorStop(1, "#ff8a1f00");
+    g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  });
+  var fx = new THREE.Group();
+  fx.visible = false;
+  fx.renderOrder = 20;
+  var fxFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthTest: false, depthWrite: false }));
+  fx.add(fxFlash);
+  var fxRings = [0, 1].map(function (n) {
+    var ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48),
+      new THREE.MeshBasicMaterial({ color: n ? 0xff8a1f : 0xffffff, transparent: true, depthTest: false, depthWrite: false }));
+    fx.add(ring);
+    return ring;
+  });
+  var fxLines = [];
+  for (var li = 0; li < 14; li++) {
+    var line = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0),
+      new THREE.MeshBasicMaterial({ color: li % 3 ? 0xffe27a : 0xffffff, transparent: true, depthTest: false, depthWrite: false }));
+    line.rotation.z = li / 14 * Math.PI * 2 + (li % 2) * 0.17;
+    line.userData.len = 0.7 + (li * 37 % 10) / 16;
+    fx.add(line);
+    fxLines.push(line);
+  }
+  actors.add(fx);
+  var FX_MS = 380, SHAKE_MS = 300;
+  function showImpact(k, at, size) {           // k：0→1 擊球後的進度
+    fx.visible = k >= 0 && k < 1;
+    if (!fx.visible) return;
+    fx.position.set(at.x, at.y, 960);
+    var out = 1 - Math.pow(1 - k, 3);
+    fxFlash.scale.setScalar(size * (1.1 + out * 0.9) * (k < 0.12 ? k / 0.12 : 1));
+    fxFlash.material.opacity = 1 - k;
+    fxRings.forEach(function (ring, n) {
+      var kr = Math.max(0, k - n * 0.12) / (1 - n * 0.12);
+      ring.scale.setScalar(size * (0.25 + kr * (1.6 + n * 0.5)));
+      ring.material.opacity = (1 - kr) * (n ? 0.8 : 1);
+    });
+    fxLines.forEach(function (line) {
+      var r0 = size * (0.35 + out * 1.25), len = size * line.userData.len * (1 - k) * 0.9;
+      line.position.set(Math.cos(line.rotation.z) * r0, Math.sin(line.rotation.z) * r0, 0);
+      line.scale.set(Math.max(1, len), Math.max(1.5, size * 0.05 * (1 - k)), 1);
+      line.material.opacity = 1 - k * k;
+    });
+  }
+  function shake(ms) {                         // 0 ≤ ms < SHAKE_MS：衰減的隨機位移
+    var amp = quick || ms < 0 || ms >= SHAKE_MS ? 0 : 11 * Math.pow(1 - ms / SHAKE_MS, 2);
+    var tf = amp ? "translate(" + ((Math.random() * 2 - 1) * amp).toFixed(1) + "px," + ((Math.random() * 2 - 1) * amp * 0.7).toFixed(1) + "px)" : "";
+    host.style.transform = tf;
+    actorHost.style.transform = tf;
+  }
 
   var aura = createCoachAura(actors);
   var center = new THREE.Vector3();
@@ -629,7 +708,7 @@ function createCourt(host, actorHost, coaches) {
     return courtRay.ray.intersectPlane(spotPlane, new THREE.Vector3());
   }
   var headPos = new THREE.Vector3();
-  var shot = null, returning = [], landedAt = -1e9, landedOn = null;
+  var shot = null, impact = null, returning = [], landedAt = -1e9, landedOn = null;
   var UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), tailLength = 0;
 
   // 螢幕旋轉時重算起點與拍頭投影，不改動抽到的號碼和時間。
@@ -637,7 +716,7 @@ function createCourt(host, actorHost, coaches) {
     // 先把教練擺到擊球那一格，量出拍頭在畫面上的位置，當作擊球點
     var p = players[s.coach];
     place(p, spot(), p.model ? 0 : 0.95);
-    pose(p, 0, 2.8, 0.35, SMASH.hit);
+    pose(p, 0, 2.8, 0.35, SMASH.hit, WHIP);
     var lift = smashLift(p);
     place(p, spot(), (p.model ? 0 : 0.95) + lift);
     p.root.updateMatrixWorld(true);
@@ -685,7 +764,7 @@ function createCourt(host, actorHost, coaches) {
       var f = (t - returning[i]) / OUT;
       if (f >= 1) { delete returning[i]; wait(p, i, t); return; }
       p.tag.visible = false;
-      if (f < 0) place(p, spot(), p.landingLift * descent(FLY + HOLD + f * OUT));
+      if (f < 0) place(p, spot(), p.landingLift * descent(Math.max(0, FLY - HITSTOP) + HOLD + f * OUT));
       else { p.focus = 0; leap(p, spot(), slot(i,0), f, 130); }
       pose(p, Math.PI * Math.min(1, Math.max(0, f) * 1.6), 0.25, 0.45, f < 0 ? SMASH.end : undefined);   // 邊跳邊轉回面向觀眾
     });
@@ -705,24 +784,31 @@ function createCourt(host, actorHost, coaches) {
         var a = (e - IN) / LOAD;
         var jump = a < 0.3 ? 0 : Math.sin((a - 0.3) / 0.7 * Math.PI / 2) * 0.95;
         place(p, spot(), (p.model ? 0 : jump) + shot.lift * takeoff(a));
-        pose(p, 0, a < 0.75 ? a / 0.75 * 3.8 : 3.8 - (a - 0.75) / 0.25 * 1.0, 0.35, SMASH.from + a * (SMASH.hit - SMASH.from));
+        // 起跳後拉拍到背後，同時弓身越拱越深
+        pose(p, 0, a < 0.75 ? a / 0.75 * 3.8 : 3.8 - (a - 0.75) / 0.25 * 1.0, 0.35, SMASH.from + smooth(a) * (SMASH.cock - SMASH.from), smooth((a - 0.45) / 0.55));
         p.legs.forEach(function (leg, n) { leg.rotation.x = jump * (n ? -0.5 : 0.7); });
-        // 球從上方掉下來，球頭朝下，正好落在拍面上
+        // 球從上方掉下來，停在拍子前方的擊球點
         if (!quick) aura.update(p, e, 0.3 + a * 0.7);
         shuttle.visible = false;
-        showHandShuttle(shot.headPx, (1 - a) * 240, a * 2);
-      } else if (e < STRIKE) {   // 拍子碰到球：定格＋擊氣
+        showHandShuttle(shot.headPx, (1 - smooth(a)) * 240, a * 2);
+      } else if (e < STRIKE - SWING) {   // 定格：球在前、拍子還在背後蓄力
         place(p, spot(), (p.model ? 0 : 0.95) + shot.lift);
-        pose(p, 0, 2.8, 0.35, SMASH.hit);
+        pose(p, 0, 3.8, 0.35, SMASH.cock, 1);
+        showHandShuttle(shot.headPx, 0, 2);
+        if (!quick) aura.update(p, e, 1);
+      } else if (e < STRIKE) {           // 揮拍：越揮越快，弓身甩向前
+        var sw = Math.pow((e - STRIKE + SWING) / SWING, 2);
+        place(p, spot(), (p.model ? 0 : 0.95) + shot.lift);
+        pose(p, 0, 3.8 - sw * 1.0, 0.35, SMASH.cock + sw * (SMASH.hit - SMASH.cock), 1 + sw * (WHIP - 1));
         showHandShuttle(shot.headPx, 0, 2);
         if (!quick) aura.update(p, e, 1);
       } else if (e < IMPACT) {
         aura.hide();
         handShuttle.visible = false;
         shuttle.visible = true;
-        var after = e - STRIKE, f = after / FLY;
-        place(p, spot(), (p.model ? 0 : 0.95 * Math.max(0, 1 - f * 2.2)) + shot.lift * descent(after));
-        pose(p, 0, Math.max(0.7, 2.8 - f * 14), 0.35, Math.min(SMASH.end, SMASH.hit + after / 1000 * FAST));
+        var after = e - STRIKE, f = after / FLY, stop = Math.max(0, after - HITSTOP);   // 擊球瞬間教練頓一下再落下
+        place(p, spot(), (p.model ? 0 : 0.95 * Math.max(0, 1 - f * 2.2)) + shot.lift * descent(stop));
+        pose(p, 0, Math.max(0.7, 2.8 - f * 14), 0.35, Math.min(SMASH.end, SMASH.hit + stop / 1000 * FAST), WHIP * (1 - f));
         p.legs.forEach(function (leg) { leg.rotation.x = 0; });
         shuttle.position.lerpVectors(shot.hit, shot.to, 1 - Math.pow(1 - f, 1.16));   // 直線，出手最快
         dir.subVectors(shot.hit, shot.to).normalize();
@@ -730,6 +816,13 @@ function createCourt(host, actorHost, coaches) {
         trailStart.copy(shuttle.position).addScaledVector(dir, 0.42);
         drawTrail(trailStart, dir, Math.max(0.01, shot.hit.distanceTo(shuttle.position) - 0.42), t, 1);
       } else finish();
+    }
+    if (shot && !shot.impact && e >= STRIKE) shot.impact = impact = { at: shot.start + STRIKE, px: shot.headPx, size: spot().s * 1.1 };
+    if (impact) {                              // 擊球特效和震動在球打出去後還會持續一下
+      var since0 = t - impact.at;
+      showImpact(since0 / FX_MS, impact.px, impact.size);
+      shake(since0);
+      if (since0 >= Math.max(FX_MS, SHAKE_MS)) { impact = null; showImpact(-1); shake(-1); }
     }
     if (!shot && tailLength) {
       var fade = Math.max(0, (t - landedAt) / 240);
