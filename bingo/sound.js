@@ -5,13 +5,17 @@
 function createGameSound(music,button,isPlaying){
   let ctx,noise,bus,timer,enabled=true;
   try { enabled=localStorage.getItem("bingo.music")!=="off"; } catch {}
-  const revealLevel=.19;
-  const accent=new Audio("reveal.mp3?v=arcade1");
-  accent.preload="auto";
-  accent.volume=.24*revealLevel;
-  let revealBuffer;
-  const bytes=location.protocol==="file:" ? null :
-    fetch(accent.src).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+  // 擊球聲：解碼後找出真正打到的那一刻，從前 4ms 開始播，跟畫面的擊球點對齊
+  let hitBuffer,hitOffset=0;
+  const hitBytes=location.protocol==="file:" ? null :
+    fetch("hit.mp3?v=1").then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+  function findOnset(buffer){
+    const ch=buffer.getChannelData(0),n=Math.min(ch.length,Math.round(buffer.sampleRate*.2));
+    let peak=0;
+    for(let i=0;i<n;i++)peak=Math.max(peak,Math.abs(ch[i]));
+    for(let i=0;i<n;i++)if(Math.abs(ch[i])>peak*.6)return Math.max(0,i/buffer.sampleRate-.004);
+    return 0;
+  }
   function status(){
     const active=enabled && (!!bus || !music.paused);
     button.setAttribute("aria-pressed",String(active));
@@ -19,7 +23,6 @@ function createGameSound(music,button,isPlaying){
   }
   function stop(){
     clearTimeout(timer);
-    accent.pause();
     if(bus){
       const end=ctx.currentTime+.025;
       bus.gain.setTargetAtTime(0,ctx.currentTime,.004);
@@ -45,8 +48,8 @@ function createGameSound(music,button,isPlaying){
     try {
       if(!ctx){
         ctx=new (window.AudioContext||window.webkitAudioContext)();
-        if(bytes)bytes.then(data=>{
-          if(data)ctx.decodeAudioData(data,buffer=>{revealBuffer=buffer},()=>{});
+        if(hitBytes)hitBytes.then(data=>{
+          if(data)ctx.decodeAudioData(data,buffer=>{hitBuffer=buffer;hitOffset=findOnset(buffer)},()=>{});
         });
         noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
         const wave=noise.getChannelData(0);
@@ -92,7 +95,9 @@ function createGameSound(music,button,isPlaying){
   function finish(ms){timer=setTimeout(()=>{stop();sync()},ms)}
   function chase(strikeMs){
     if(!begin())return;
-    const t=ctx.currentTime+.01,d=strikeMs/1000;
+    const now=ctx.currentTime,t=now+.01,d=strikeMs/1000;
+    // 畫面要再過約一格才顯示，聲音則有輸出延遲：兩者抵銷後讓打擊聲剛好落在擊球那一格
+    const hitAt=Math.max(now,now+d+1/60-(ctx.outputLatency||ctx.baseLatency||0));
     // Bright two-note selection sound, then a syncopated minor-key chase.
     play(t,.13,"sine",490,1050,.52);
     note(t+.075,86,.22,.27);
@@ -115,27 +120,20 @@ function createGameSound(music,button,isPlaying){
       play(t+d-.57,.56,"triangle",180,1250,.22,.45);
       play(t+d-.36,.35,"noise",450,4600,.36,.29);
     }
-    play(t+d-.065,.19,"noise",590,9400,.77,.063);
-    play(t+d,.09,"triangle",1280,123,.55);
-    play(t+d,.125,"noise",5400,800,.83);
+    play(hitAt-.075,.19,"noise",590,9400,.77,.063);
+    if(hitBuffer){
+      const src=ctx.createBufferSource(),level=ctx.createGain();
+      src.buffer=hitBuffer;
+      level.gain.value=2.6;
+      src.connect(level).connect(bus);
+      src.start(hitAt,hitOffset);
+      bus.sources.push(src);
+    }else{
+      play(hitAt,.09,"triangle",1280,123,.55);
+      play(hitAt,.125,"noise",5400,800,.83);
+    }
     finish(strikeMs+1800);
   }
-  // Start at the actual video reveal, even if the video took time to load.
-  function reveal(){
-    if(!bus || !enabled || document.hidden)return;
-    if(!revealBuffer){
-      accent.currentTime=0;
-      accent.play().catch(()=>{});
-      return;
-    }
-    const src=ctx.createBufferSource(), level=ctx.createGain();
-    src.buffer=revealBuffer;
-    level.gain.value=revealLevel;
-    src.connect(level).connect(bus);
-    bus.sources.push(src);
-    src.start(ctx.currentTime);
-  }
-  document.addEventListener("coach-reveal",reveal);
   function impact(){
     if(!bus)return;
     const t=ctx.currentTime;

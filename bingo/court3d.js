@@ -426,21 +426,26 @@ function createCourt(host, actorHost, coaches) {
      （軸是 Mixamo 骨頭的區域座標，對著這段跳殺逐格試出來的） */
   var ARCH_AXIS = new THREE.Vector3(-1, 0, 0.45).normalize(), ARM_AXIS = new THREE.Vector3(0, 1, 0), archQ = new THREE.Quaternion();
   // 動畫時間不變時 mixer 不會重寫骨頭，所以每次設定動畫前要先把上一次加的弓身扣回去，否則會一直累加。
-  function archBones(model, spine, arm) {      // 角度（弧度）；同軸旋轉加負角度即可還原
-    ["Spine", "Spine1", "Spine2"].forEach(function (n) {
-      model.bones[n].quaternion.multiply(archQ.setFromAxisAngle(ARCH_AXIS, spine));
-    });
-    model.bones.RightArm.quaternion.multiply(archQ.setFromAxisAngle(ARM_AXIS, arm));
+  // 疊加的骨頭旋轉記在 model.arch（[骨頭, 軸, 角度]），同軸加負角度即可還原
+  function bendBones(model, list) {
+    list.forEach(function (b) { model.bones[b[0]].quaternion.multiply(archQ.setFromAxisAngle(b[1], b[2])); });
+    model.arch = (model.arch || []).concat(list);
   }
   function unarch(model) {
-    if (model.arch) archBones(model, -model.arch[0], -model.arch[1]);
+    if (model.arch) model.arch.slice().reverse().forEach(function (b) {
+      model.bones[b[0]].quaternion.multiply(archQ.setFromAxisAngle(b[1], -b[2]));
+    });
     model.arch = null;
   }
   function arch(model, w) {                    // 呼叫前已 unarch 並設好動畫時間
     if (!w) return;
-    model.arch = [0.17 * w, 0.38 * Math.max(0, w)];
-    archBones(model, model.arch[0], model.arch[1]);
+    bendBones(model, [["Spine", ARCH_AXIS, 0.17 * w], ["Spine1", ARCH_AXIS, 0.17 * w], ["Spine2", ARCH_AXIS, 0.17 * w],
+      ["RightArm", ARM_AXIS, 0.38 * Math.max(0, w)]]);
   }
+  /* 各教練待命走路的調整：speed 播放速度，open 雙手往外張開的角度（弧度） */
+  var IDLE = { "王": { speed: 0.6, open: 0.45 } };
+  var WALK_MS = 5000, IDLE_FADE = 300;         // 每段走路 5 秒；換動作時交叉淡入 0.3 秒
+  var Z_AXIS = new THREE.Vector3(0, 0, 1);
   var WHIP = -0.35;                            // 擊球瞬間的前甩量
   /* 朝向修正（模型座標裡的水平角度，0 = +z）：
      rest  待命時臉的方向 → 轉成看鏡頭
@@ -462,12 +467,48 @@ function createCourt(host, actorHost, coaches) {
     }
     model.rest = face(false, SMASH.rest);
     model.walkRest = model.walkAction ? face(true, 0) : model.rest;
+    model.moveRest = model.moves.map(function (action) {
+      useClip(model, false);
+      model.smashAction.enabled = false;
+      action.enabled = true; action.weight = 1; action.time = 0;
+      unarch(model); model.mixer.update(0);
+      va.copy(nose).applyQuaternion(headTurn(model, m.bones.Head));
+      return Math.atan2(va.x, va.z);
+    });
     model.smash = SMASH.dir * Math.PI / 180;
   }
-  function useClip(model, walking) {           // 待命走路 / 跳殺，只讓其中一段生效
+  function useClip(model, walking) {           // 待命走路 / 跳殺，只讓其中一段生效（揮手、街舞由 wait 自己開）
     walking = walking && !!model.walkAction;
-    model.walkAction && (model.walkAction.enabled = walking);
+    if (model.walkAction) { model.walkAction.enabled = walking; model.walkAction.weight = 1; }
     model.smashAction.enabled = !walking;
+    model.moves.forEach(function (action) { action.enabled = false; });
+  }
+  /* 劉的揮手、街舞（COACH_MOVES）套到這位教練的骨架：旋轉用站姿差換算，Hips 位移依髖部高度縮放 */
+  function moveClips(data) {
+    var M = window.COACH_MOVES;
+    if (!M) return [];
+    function decode(text) {
+      var bin = atob(text), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Float32Array(bytes.buffer);
+    }
+    var rest = {}, hipsY = M.hipsY, q = new THREE.Quaternion(), d = new THREE.Quaternion();
+    data.bones.forEach(function (b) { rest[b.name] = b.r; if (b.name === "Hips") hipsY = b.t[1]; });
+    return M.clips.map(function (clip) {
+      var tracks = clip.tracks.filter(function (t) { return rest[t.bone]; }).map(function (t) {
+        var values = decode(t.values);
+        if (t.path === "rotation") {
+          d.fromArray(M.rest[t.bone]).invert().premultiply(q.fromArray(rest[t.bone]));   // 目標站姿 × 來源站姿⁻¹
+          for (var k = 0; k < values.length; k += 4) q.fromArray(values, k).premultiply(d).toArray(values, k);
+          return new THREE.QuaternionKeyframeTrack(t.bone + ".quaternion", decode(t.times), values);
+        }
+        for (var n = 0; n < values.length; n++) values[n] *= hipsY / M.hipsY;
+        return new THREE.VectorKeyframeTrack(t.bone + ".position", decode(t.times), values);
+      });
+      var out = new THREE.AnimationClip(clip.name, -1, tracks);
+      inPlace(out);
+      return out;
+    });
   }
   function inPlace(clip) {                     // 鎖住水平位移，原地動作
     clip.tracks.forEach(function (track) {
@@ -501,6 +542,7 @@ function createCourt(host, actorHost, coaches) {
       var mixer = new THREE.AnimationMixer(m.root);
       model = { bones: m.bones, mixer: mixer, root: m.root, racket: racket, smashAction: mixer.clipAction(smash).play() };
       if (walk) model.walkAction = mixer.clipAction(walk).play();
+      model.moves = moveClips(data).map(function (clip) { return mixer.clipAction(clip).play(); });
       facing(model, m);
       arm = new THREE.Group();
       arm.userData.head = racketHead;
@@ -594,9 +636,35 @@ function createCourt(host, actorHost, coaches) {
     if (md && md.walkAction) {                 // 待命：原地走路、不拿球拍、看鏡頭
       place(player, slot(i,player.focus), 0);
       md.racket.visible = false;
+      var idle = IDLE[coaches[i].name] || {};
+      // 走路 WALK_MS 後隨機揮手或跳街舞一次，再走回去；剛回到待命時從走路開始，各教練錯開
+      var st = player.idle;
+      if (!st || t - player.idleSeen > 300) st = player.idle = { act: -1, start: t - (quick ? 0 : Math.random() * WALK_MS * 0.8), prev: null };
+      player.idleSeen = t;
+      var len = st.act < 0 ? WALK_MS : md.moves[st.act].getClip().duration * 1000;
+      if (!quick && md.moves.length && t - st.start >= len) {
+        st.prev = { act: st.act, time: st.act < 0 ? null : md.moves[st.act].getClip().duration - 0.001 };
+        st.act = st.act < 0 ? Math.floor(Math.random() * md.moves.length) : -1;
+        st.start = t;
+      }
+      var k = st.prev ? Math.min(1, (t - st.start) / IDLE_FADE) : 1;
+      var walkW = (st.act < 0 ? k : 0) + (st.prev && st.prev.act < 0 ? 1 - k : 0);
       useClip(md, true);
-      unarch(md); md.mixer.setTime(quick ? 0 : t / 1000 + i * 0.37);
-      player.yaw.rotation.y = 2 * Math.PI - md.walkRest;
+      unarch(md);
+      md.walkAction.enabled = walkW > 0;
+      md.walkAction.weight = walkW;
+      // update(0) 不會自己循環，時間要先折回片段長度內
+      md.walkAction.time = quick ? 0 : (t / 1000 * (idle.speed || 1) + i * 0.37) % md.walkAction.getClip().duration;
+      var yaw = md.walkRest;
+      [[st.act, k, (t - st.start) / 1000], st.prev && k < 1 ? [st.prev.act, 1 - k, st.prev.time] : null].forEach(function (m) {
+        if (!m || m[0] < 0) return;
+        var action = md.moves[m[0]], diff = md.moveRest[m[0]] - md.walkRest;
+        action.enabled = true; action.weight = m[1]; action.time = Math.min(m[2], action.getClip().duration - 0.001);
+        yaw += m[1] * Math.atan2(Math.sin(diff), Math.cos(diff));
+      });
+      md.mixer.update(0);
+      if (idle.open && walkW) bendBones(md, [["LeftArm", Z_AXIS, -idle.open * walkW], ["RightArm", Z_AXIS, idle.open * walkW]]);
+      player.yaw.rotation.y = 2 * Math.PI - yaw;
       player.tag.visible = false;
       return;
     }

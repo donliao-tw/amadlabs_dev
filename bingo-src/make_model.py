@@ -113,6 +113,41 @@ def convert(path):
     }
 
 
+def shared_moves(path, keys):
+    """劉的模型多帶了幾段動作。7 位骨架名稱相同，只匯出一次，頁面上再套到每位教練身上。
+    只留旋轉和 Hips 位移；附上來源骨架的站姿旋轉，頁面用「站姿差」換算到各教練骨架。"""
+    data = path.read_bytes()
+    length = struct.unpack("<I", data[12:16])[0]
+    gltf = json.loads(data[20:20 + length])
+    blob = data[20 + length + 8:]
+
+    def accessor(i):
+        a = gltf["accessors"][i]
+        v = gltf["bufferViews"][a["bufferView"]]
+        width = WIDTH[a["type"]]
+        arr = np.frombuffer(blob[v.get("byteOffset", 0):], COMPONENT[a["componentType"]], a["count"] * width, a.get("byteOffset", 0))
+        return arr.reshape(a["count"], width) if width > 1 else arr
+
+    joints = gltf["skins"][0]["joints"]
+    name = {n: gltf["nodes"][n]["name"].replace("mixamorig:", "") for n in joints}
+    rest = {name[n]: gltf["nodes"][n].get("rotation", [0, 0, 0, 1]) for n in joints}
+    actions = {a["name"]: a for a in gltf["animations"]}
+    moves = {"rest": rest, "hipsY": gltf["nodes"][joints[0]]["translation"][1], "clips": []}
+    for key, label in keys:
+        a = actions[key]
+        tracks = []
+        for ch in a["channels"]:
+            node, kind = ch["target"].get("node"), ch["target"]["path"]
+            if node not in name or kind == "scale" or (kind == "translation" and name[node] != "Hips"):
+                continue
+            s = a["samplers"][ch["sampler"]]
+            tracks.append({"bone": name[node], "path": kind,
+                           "times": b64(accessor(s["input"]).astype(np.float32)),
+                           "values": b64(accessor(s["output"]).astype(np.float32))})
+        moves["clips"].append({"name": label, "tracks": tracks})
+    return moves
+
+
 expected = set("王林陳蕭黃劉鄭")
 missing = expected - {f.stem for f in (HERE / "models").glob("*.glb")}
 if missing:
@@ -122,6 +157,9 @@ for path in sorted((HERE / "models").glob("*.glb")):
     if path.stem not in expected: continue
     models[path.stem] = convert(path)
     print(path.stem, [c["name"] for c in models[path.stem]["clips"]])
+moves = shared_moves(HERE / "models" / "劉.glb", (("Wave_One_Hand", "Wave"), ("Hip_Hop_Dance", "Dance")))
+print("待命動作", [c["name"] for c in moves["clips"]])
 OUT.write_text("/* 由 bingo-src/make_model.py 產生，勿手改 */\nvar COACH_MODELS = "
-               + json.dumps(models, ensure_ascii=False) + ";\n", encoding="utf-8")
+               + json.dumps(models, ensure_ascii=False) + ";\nvar COACH_MOVES = "
+               + json.dumps(moves, ensure_ascii=False) + ";\n", encoding="utf-8")
 print(OUT, OUT.stat().st_size // 1024, "KB")
