@@ -92,7 +92,8 @@ function createGameSound(music,button,isPlaying){
     const hz=440*2**((n-69)/12);
     play(t,len,type,hz,hz,level,.005,dest);
   }
-  function finish(ms){timer=setTimeout(()=>{stop();sync()},ms)}
+  // 換新的收尾時間前先取消舊的，否則上一次抽號留下的計時器會在下一次抽號中途把音效停掉、放回背景音樂
+  function finish(ms){clearTimeout(timer);timer=setTimeout(()=>{stop();sync()},ms)}
   function chase(strikeMs){
     if(!begin())return;
     const now=ctx.currentTime,t=now+.01,d=strikeMs/1000;
