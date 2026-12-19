@@ -16,14 +16,16 @@ button:after{content:'▶';font-size:15px;margin-left:auto;color:#7df5ff}
 b{font:900 20px monospace;color:#78ecff}em{display:block;color:#adbed4;font:normal 13px system-ui;margin-top:2px}
 #all{margin:0;width:auto;font-size:15px;padding:9px 13px;background:#82f5f3;color:#022334}#all:after{color:inherit}
 #now{font-size:14px;color:#9fefff}label{display:flex;align-items:center;gap:5px;color:#d2e8ff;font-size:14px}input{width:18px;height:18px;accent-color:cyan}
+details{color:#bad0e2;font-size:14px;margin-top:16px}summary{cursor:pointer}details a{display:block;padding-top:9px;color:#78ecff}
 </style>
 <header><small>羽你 BINGO</small><label><input type="checkbox" id="only">只聽音效</label></header>
-<h1>登場音效試聽 · 高頻版</h1>
-<video playsinline controls preload="metadata" src="all.mp4?v=air2"></video>
+<h1>拔刀與拔劍 · 五版試聽</h1>
+<video playsinline controls preload="metadata" src="all.mp4?v=blade3"></video>
 <section><span id="now" aria-live="polite">每版 1.5 秒</span><button id="all" data-id="all">連播五版</button></section>
 <main></main>
+<details><summary>錄音與擬音來源 · Freesound CC0</summary><a href="https://freesound.org/people/hushless/sounds/772113/" target="_blank" rel="noopener">01　hushless</a><a href="https://freesound.org/people/xkeril/sounds/666580/" target="_blank" rel="noopener">02　xkeril</a><a href="https://freesound.org/people/SamsterBirdies/sounds/581594/" target="_blank" rel="noopener">03　SamsterBirdies</a><a href="https://freesound.org/people/ihitokage/sounds/395364/" target="_blank" rel="noopener">04　ihitokage</a><a href="https://freesound.org/people/Scottrex05/sounds/593484/" target="_blank" rel="noopener">05　Scottrex05</a><a href="https://freesound.org/people/mht23SD/sounds/707339/" target="_blank" rel="noopener">05　mht23SD</a></details>
 <script>
-const choices=[["刀鋒出鞘","金屬摩擦快速拉高，留一點亮尾音"],["高速掠過","一道尖銳氣流由右往左飛過"],["電弧迸裂","細碎的高頻電流，不規則爆裂"],["金屬火花","刮擦聲一閃，碎響向兩側散開"],["聚氣爆發","氣流先收緊，短暫停頓後向外衝開"]];
+const choices=[["短劍出皮鞘","貼近聽刀身滑過皮革的摩擦聲"],["單手拔劍","出鞘快，尾端有清亮的金屬共鳴"],["鋼刀出鞘","刀面刮過鞘口，金屬尾音較長"],["長劍慢拔","摩擦聲持續最久，聽得見拉動的力道"],["武士刀快拔","先鬆鞘，再接一道俐落的金屬刮聲"]];
 const player=document.querySelector("video"),only=document.querySelector("#only"),now=document.querySelector("#now");
 document.querySelector("main").innerHTML=choices.map(([name,desc],i)=>'<button data-id="'+(i+1)+'"><b>0'+(i+1)+'</b><span>'+name+'<em>'+desc+'</em></span></button>').join("");
 function select(i){
@@ -31,12 +33,12 @@ function select(i){
   now.textContent="0"+i+"　"+choices[i-1][0];
 }
 function play(id){
-  player.src=id+(only.checked?".mp3":".mp4")+"?v=air2";
+  player.src=id+(only.checked?".mp3":".mp4")+"?v=blade3";
   select(id==="all"?1:+id);
   player.play().catch(e=>{if(e.name!=="AbortError")now.textContent="請按播放器開始試聽"});
 }
 document.querySelectorAll("button").forEach(b=>b.onclick=()=>play(b.dataset.id));
 player.ontimeupdate=()=>{if(player.src.includes("/all."))select(Math.min(5,1+Math.floor(player.currentTime/2)))};
-only.onchange=()=>{player.pause();player.hidden=only.checked;player.style.display=only.checked?"none":"block";player.src=only.checked?"all.mp3?v=air2":"all.mp4?v=air2";now.textContent="每版 1.5 秒"};
+only.onchange=()=>{player.pause();player.hidden=only.checked;player.style.display=only.checked?"none":"block";player.src=only.checked?"all.mp3?v=blade3":"all.mp4?v=blade3";now.textContent="每版 1.5 秒"};
 </script>
 </html>
