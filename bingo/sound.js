@@ -7,13 +7,22 @@ function createGameSound(music,button,isPlaying){
   try { enabled=localStorage.getItem("bingo.music")!=="off"; } catch {}
   // 擊球聲：解碼後找出真正打到的那一刻，從前 4ms 開始播，跟畫面的擊球點對齊
   // 頁面一載入就先解碼（OfflineAudioContext 不必等使用者點擊），重新整理後第一次抽號也來得及
-  let hitBuffer,hitOffset=0;
+  let hitBuffer,hitOffset=0,revealBuffer;
   const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
-  const hitReady=location.protocol==="file:" || !Offline ? Promise.resolve(null) :
-    fetch("hit.mp3?v=1").then(r=>r.ok?r.arrayBuffer():null)
-      .then(data=>data && new Promise((ok,fail)=>new Offline(1,1,44100).decodeAudioData(data,ok,fail)))
-      .then(buffer=>{if(buffer){hitBuffer=buffer;hitOffset=findOnset(buffer)}return buffer})
-      .catch(()=>null);
+  function decode(url){
+    return location.protocol==="file:" || !Offline ? Promise.resolve(null) :
+      fetch(url).then(r=>r.ok?r.arrayBuffer():null)
+        .then(data=>data && new Promise((ok,fail)=>new Offline(1,1,44100).decodeAudioData(data,ok,fail)))
+        .catch(()=>null);
+  }
+  const hitReady=decode("hit.mp3?v=1")
+    .then(buffer=>{if(buffer){hitBuffer=buffer;hitOffset=findOnset(buffer)}return buffer});
+  // 大絕招登場：鋼刀出鞘（Freesound CC0，SamsterBirdies），影片真正開始播的那一刻才放
+  const REVEAL_LEVEL=1;
+  const accent=new Audio("reveal.mp3?v=blade3");
+  accent.preload="auto";
+  accent.volume=.24*REVEAL_LEVEL;
+  decode(accent.src).then(buffer=>{revealBuffer=buffer});
   function findOnset(buffer){
     const ch=buffer.getChannelData(0),n=Math.min(ch.length,Math.round(buffer.sampleRate*.2));
     let peak=0;
@@ -28,6 +37,7 @@ function createGameSound(music,button,isPlaying){
   }
   function stop(){
     clearTimeout(timer);
+    accent.pause();
     if(bus){
       const end=ctx.currentTime+.025;
       bus.gain.setTargetAtTime(0,ctx.currentTime,.004);
@@ -142,6 +152,21 @@ function createGameSound(music,button,isPlaying){
     if(hitBuffer)hit(hitBuffer);else hitReady.then(hit);
     finish(strikeMs+1800);
   }
+  function reveal(){
+    if(!bus || !enabled || document.hidden)return;
+    if(!revealBuffer){                         // 直接開檔讀不到時改用一般播放
+      accent.currentTime=0;
+      accent.play().catch(()=>{});
+      return;
+    }
+    const src=ctx.createBufferSource(),level=ctx.createGain();
+    src.buffer=revealBuffer;
+    level.gain.value=REVEAL_LEVEL;
+    src.connect(level).connect(bus);
+    bus.sources.push(src);
+    src.start(ctx.currentTime);
+  }
+  document.addEventListener("coach-reveal",reveal);
   function impact(){
     if(!bus)return;
     const t=ctx.currentTime;
