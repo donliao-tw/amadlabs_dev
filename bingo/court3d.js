@@ -442,10 +442,12 @@ function createCourt(host, actorHost, coaches) {
     bendBones(model, [["Spine", ARCH_AXIS, 0.17 * w], ["Spine1", ARCH_AXIS, 0.17 * w], ["Spine2", ARCH_AXIS, 0.17 * w],
       ["RightArm", ARM_AXIS, 0.38 * Math.max(0, w)]]);
   }
-  /* 各教練待命走路的調整：speed 播放速度，open 雙手往外張開的角度（弧度） */
-  var IDLE = { "王": { speed: 0.6, open: 0.45 } };
+  /* 各教練待命走路的調整：speed 播放速度，open 雙手往外張開的角度（弧度），walk 每段走路毫秒數 */
+  var IDLE = { "王": { speed: 0.6, open: 0.45, walk: 7000 } };
   var WALK_MS = 5000, IDLE_FADE = 300;         // 每段走路 5 秒；換動作時交叉淡入 0.3 秒
-  var Z_AXIS = new THREE.Vector3(0, 0, 1);
+  var Z_AXIS = new THREE.Vector3(0, 0, 1), Y_AXIS = new THREE.Vector3(0, 1, 0);
+  // 揮手是劉的動作，其他教練頭比較大，手會揮進頭裡：揮手時右上臂再往外、往前帶一點，手掌停在臉的斜前方
+  var WAVE_CLEAR = [["RightArm", Z_AXIS, 0.45], ["RightArm", Y_AXIS, -0.55]];
   var WHIP = -0.35;                            // 擊球瞬間的前甩量
   /* 朝向修正（模型座標裡的水平角度，0 = +z）：
      rest  待命時臉的方向 → 轉成看鏡頭
@@ -639,9 +641,10 @@ function createCourt(host, actorHost, coaches) {
       var idle = IDLE[coaches[i].name] || {};
       // 走路 WALK_MS 後隨機揮手或跳街舞一次，再走回去；剛回到待命時從走路開始，各教練錯開
       var st = player.idle;
-      if (!st || t - player.idleSeen > 300) st = player.idle = { act: -1, start: t - (quick ? 0 : Math.random() * WALK_MS * 0.8), prev: null };
+      var walkMs = idle.walk || WALK_MS;
+      if (!st || t - player.idleSeen > 300) st = player.idle = { act: -1, start: t - (quick ? 0 : Math.random() * walkMs * 0.8), prev: null };
       player.idleSeen = t;
-      var len = st.act < 0 ? WALK_MS : md.moves[st.act].getClip().duration * 1000;
+      var len = st.act < 0 ? walkMs : md.moves[st.act].getClip().duration * 1000;
       if (!quick && md.moves.length && t - st.start >= len) {
         st.prev = { act: st.act, time: st.act < 0 ? null : md.moves[st.act].getClip().duration - 0.001 };
         st.act = st.act < 0 ? Math.floor(Math.random() * md.moves.length) : -1;
@@ -655,14 +658,16 @@ function createCourt(host, actorHost, coaches) {
       md.walkAction.weight = walkW;
       // update(0) 不會自己循環，時間要先折回片段長度內
       md.walkAction.time = quick ? 0 : (t / 1000 * (idle.speed || 1) + i * 0.37) % md.walkAction.getClip().duration;
-      var yaw = md.walkRest;
+      var yaw = md.walkRest, waveW = 0;
       [[st.act, k, (t - st.start) / 1000], st.prev && k < 1 ? [st.prev.act, 1 - k, st.prev.time] : null].forEach(function (m) {
         if (!m || m[0] < 0) return;
         var action = md.moves[m[0]], diff = md.moveRest[m[0]] - md.walkRest;
         action.enabled = true; action.weight = m[1]; action.time = Math.min(m[2], action.getClip().duration - 0.001);
         yaw += m[1] * Math.atan2(Math.sin(diff), Math.cos(diff));
+        if (action.getClip().name === "Wave") waveW += m[1];
       });
       md.mixer.update(0);
+      if (waveW) bendBones(md, WAVE_CLEAR.map(function (b) { return [b[0], b[1], b[2] * waveW]; }));
       if (idle.open && walkW) bendBones(md, [["LeftArm", Z_AXIS, -idle.open * walkW], ["RightArm", Z_AXIS, idle.open * walkW]]);
       player.yaw.rotation.y = 2 * Math.PI - yaw;
       player.tag.visible = false;
