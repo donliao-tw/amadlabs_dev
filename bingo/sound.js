@@ -6,9 +6,14 @@ function createGameSound(music,button,isPlaying){
   let ctx,noise,bus,timer,enabled=true;
   try { enabled=localStorage.getItem("bingo.music")!=="off"; } catch {}
   // 擊球聲：解碼後找出真正打到的那一刻，從前 4ms 開始播，跟畫面的擊球點對齊
+  // 頁面一載入就先解碼（OfflineAudioContext 不必等使用者點擊），重新整理後第一次抽號也來得及
   let hitBuffer,hitOffset=0;
-  const hitBytes=location.protocol==="file:" ? null :
-    fetch("hit.mp3?v=1").then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+  const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  const hitReady=location.protocol==="file:" || !Offline ? Promise.resolve(null) :
+    fetch("hit.mp3?v=1").then(r=>r.ok?r.arrayBuffer():null)
+      .then(data=>data && new Promise((ok,fail)=>new Offline(1,1,44100).decodeAudioData(data,ok,fail)))
+      .then(buffer=>{if(buffer){hitBuffer=buffer;hitOffset=findOnset(buffer)}return buffer})
+      .catch(()=>null);
   function findOnset(buffer){
     const ch=buffer.getChannelData(0),n=Math.min(ch.length,Math.round(buffer.sampleRate*.2));
     let peak=0;
@@ -48,9 +53,6 @@ function createGameSound(music,button,isPlaying){
     try {
       if(!ctx){
         ctx=new (window.AudioContext||window.webkitAudioContext)();
-        if(hitBytes)hitBytes.then(data=>{
-          if(data)ctx.decodeAudioData(data,buffer=>{hitBuffer=buffer;hitOffset=findOnset(buffer)},()=>{});
-        });
         noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
         const wave=noise.getChannelData(0);
         for(let i=0;i<wave.length;i++)wave[i]=Math.random()*2-1;
@@ -122,17 +124,22 @@ function createGameSound(music,button,isPlaying){
       play(t+d-.36,.35,"noise",450,4600,.36,.29);
     }
     play(hitAt-.075,.19,"noise",590,9400,.77,.063);
-    if(hitBuffer){
-      const src=ctx.createBufferSource(),level=ctx.createGain();
-      src.buffer=hitBuffer;
-      level.gain.value=2.6;
-      src.connect(level).connect(bus);
-      src.start(hitAt,hitOffset);
-      bus.sources.push(src);
-    }else{
-      play(hitAt,.09,"triangle",1280,123,.55);
-      play(hitAt,.125,"noise",5400,800,.83);
+    const own=bus;
+    function hit(buffer){
+      if(bus!==own)return;                     // 這次抽號已經被下一次取代
+      if(buffer && ctx.currentTime<hitAt-.02){
+        const src=ctx.createBufferSource(),level=ctx.createGain();
+        src.buffer=buffer;
+        level.gain.value=2.6;
+        src.connect(level).connect(bus);
+        src.start(hitAt,hitOffset);
+        bus.sources.push(src);
+      }else{                                   // 讀不到 mp3（例如直接開檔）才用合成的擊球聲
+        play(Math.max(hitAt,ctx.currentTime),.09,"triangle",1280,123,.55);
+        play(Math.max(hitAt,ctx.currentTime),.125,"noise",5400,800,.83);
+      }
     }
+    if(hitBuffer)hit(hitBuffer);else hitReady.then(hit);
     finish(strikeMs+1800);
   }
   function impact(){

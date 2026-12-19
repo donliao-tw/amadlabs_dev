@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>聖誕搶杯王｜桌次對抗計分表</title>
+<link rel="icon" type="image/svg+xml" href="../assets/brand/amad_icon.svg">
+<style>
+:root{
+  --bg:#0b1d19; --ink:#f7f2e8; --muted:#a8b8ad; --line:rgba(247,242,232,.14);
+  --gold:#f3c34f; --red:#e5434f; --frost:#80cdee; --panel:rgba(255,255,255,.045);
+  --font:"Microsoft JhengHei","PingFang TC","Noto Sans TC","Heiti TC",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+html{background:#06110e}
+body{
+  color:var(--ink);font-family:var(--font);overflow-x:hidden;
+  background:radial-gradient(120% 75% at 50% -12%,#1f5141 0%,#0d2520 48%,#06110e 100%) fixed;
+}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+#sky{position:fixed;inset:0;pointer-events:none;z-index:0}
+main{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column}
+
+/* 上方：燈串 + 標題 + 分頁 */
+header{display:flex;align-items:center;gap:18px;padding:14px clamp(14px,3vw,40px) 18px;position:relative}
+header::after{ /* 燈串的線 */
+  content:"";position:absolute;left:0;right:0;bottom:6px;height:14px;
+  background:radial-gradient(60% 100% at 50% 0,transparent 62%,rgba(247,242,232,.28) 64%,transparent 70%) 0 0/56px 14px repeat-x;
+}
+.bulbs{position:absolute;left:0;right:0;bottom:-4px;height:12px;display:flex;justify-content:space-around;pointer-events:none}
+.bulbs i{width:8px;height:11px;border-radius:50% 50% 45% 45%;background:var(--c);box-shadow:0 0 10px 2px var(--c);animation:twinkle 2.4s ease-in-out infinite;animation-delay:var(--d)}
+@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.35}}
+.brand{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.brand b{font-size:clamp(20px,2.2vw,30px);letter-spacing:.06em;color:var(--gold)}
+.brand span{color:var(--muted);font-size:clamp(13px,1.1vw,16px)}
+nav.tabs{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:7px 16px;font-size:15px;color:var(--muted)}
+.tabs button.on{background:var(--ink);color:#10231e;border-color:var(--ink);font-weight:700}
+.tabs button .ok{color:var(--gold);margin-left:4px}
+.tabs button.on .ok{color:#b5822a}
+.tools{display:flex;gap:6px}
+.icon{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:transparent;display:grid;place-items:center;padding:0}
+.icon svg{width:18px;height:18px}
+.icon[aria-pressed="false"]{opacity:.45}
+.icon[aria-expanded="true"]{background:var(--ink);color:#10231e}
+.volpanel{position:absolute;right:clamp(14px,3vw,40px);top:62px;z-index:20;width:min(420px,calc(100vw - 28px));padding:16px 18px 10px;border-radius:16px;
+  background:#132d27;border:1px solid rgba(243,195,79,.35);box-shadow:0 24px 50px -16px rgba(0,0,0,.8)}
+.volpanel h3{margin:0 0 8px;font-size:15px;color:var(--muted);font-weight:600}
+.volpanel label{display:grid;grid-template-columns:96px 1fr 44px 56px;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.volpanel input[type=range]{width:100%;accent-color:var(--gold)}
+.volpanel output{text-align:right;font-variant-numeric:tabular-nums;color:var(--gold);font-weight:700}
+.volpanel .try{border:1px solid var(--line);background:transparent;border-radius:8px;padding:4px 0;font-size:13px}
+.volpanel .try:hover{border-color:var(--gold);color:var(--gold)}
+
+section{flex:1;display:flex;flex-direction:column;padding:8px clamp(14px,3vw,40px) 26px}
+[hidden]{display:none!important}
+
+/* 設定 */
+.setup{max-width:980px;width:100%;margin:0 auto;gap:22px}
+.setup h1{font-size:clamp(30px,4.4vw,56px);margin:10px 0 0;letter-spacing:.04em}
+.setup h1 em{font-style:normal;color:var(--gold)}
+.setup p.lead{margin:0;color:var(--muted);font-size:17px;line-height:1.7}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px 22px}
+.card h2{margin:0 0 14px;font-size:17px;color:var(--muted);font-weight:600}
+.card h2 small{font-weight:400;font-size:14px;margin-left:10px;color:var(--muted);opacity:.8}
+.pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px;min-height:96px;border-radius:14px;transition:background .15s}
+.pool.over{background:rgba(243,195,79,.08);outline:2px dashed rgba(243,195,79,.6);outline-offset:6px}
+.pool .done{grid-column:1/-1;margin:0;display:grid;place-items:center;color:var(--muted);font-size:16px;border:1px dashed var(--line);border-radius:14px}
+.tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:92px;border-radius:14px;
+  background:linear-gradient(180deg,#2a5447,#1a3b33);border:1px solid rgba(243,195,79,.4);box-shadow:0 8px 20px -10px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.08);
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.tile::before{content:"";position:absolute;top:8px;width:26px;height:4px;border-radius:2px;background:repeating-linear-gradient(90deg,var(--muted) 0 4px,transparent 4px 7px);opacity:.6}
+.tile input{width:88%;text-align:center;background:transparent;border:0;border-bottom:1px dashed transparent;font-size:clamp(17px,1.7vw,23px);font-weight:800;color:var(--ink);padding:4px 0;cursor:grab;user-select:none}
+.tile input:focus{cursor:text;outline:none;border-bottom-color:var(--gold);user-select:text}
+.tile input:hover{border-bottom-color:var(--line)}
+.tile small{font-size:12px;color:var(--muted)}
+.tile.lifted{opacity:.25}
+.tile.drag{position:fixed;z-index:50;pointer-events:none;margin:0;transform:rotate(-3deg) scale(1.06);box-shadow:0 24px 40px -12px #000;border-color:var(--gold)}
+.count{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 18px;font-size:19px}
+.count input{width:96px;margin:0 6px;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:22px;font-weight:800;color:var(--gold);text-align:center}
+.count input:disabled{opacity:.5}
+.count small{color:var(--muted);font-size:14px}
+.pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.bout{border-radius:16px;border:1px solid var(--line);padding:10px 12px 14px;background:rgba(0,0,0,.18)}
+.bhead{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px;min-height:28px}
+.bhead b{color:var(--gold);font-size:17px}
+.bhead .x{border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;width:28px;height:28px;border-radius:50%}
+.bhead .x:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+.slots{display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;gap:8px}
+.slots .vs{align-self:center;color:var(--muted);font-weight:900;font-style:italic}
+.side{min-height:120px;border-radius:14px;border:2px dashed rgba(247,242,232,.2);padding:6px;display:grid;grid-auto-rows:52px;gap:6px;align-content:center;transition:background .15s,border-color .15s}
+.side:empty::after{content:"拖 1～2 桌到這裡";display:grid;place-items:center;color:var(--muted);font-size:14px;text-align:center;grid-row:span 2}
+.side.over{border-color:var(--gold);background:rgba(243,195,79,.12)}
+.side .tile{height:52px;border-color:rgba(243,195,79,.7)}
+.side .tile::before{display:none}
+.side .tile input{font-size:clamp(16px,1.4vw,19px)}
+.addbout{border:2px dashed var(--line);background:transparent;border-radius:16px;color:var(--muted);font-size:17px;min-height:120px}
+.addbout:hover{border-color:var(--gold);color:var(--gold)}
+.warn{color:#ffb4a8;font-size:15px;margin:10px 0 0}
+.rounds{display:flex;align-items:center;gap:12px;font-size:17px}
+.rounds input{background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:18px;color:var(--ink)}
+.rounds input{width:90px}
+.go{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.btn{border:0;border-radius:12px;padding:13px 26px;font-size:18px;font-weight:700;background:var(--gold);color:#2a1d02}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn:disabled{opacity:.4;cursor:default}
+.go small{color:var(--muted);font-size:14px}
+
+/* 對戰 */
+.mhead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:4px 0 14px}
+.mhead h1{margin:0;font-size:clamp(30px,4.2vw,60px);letter-spacing:.08em}
+.mhead h1 small{font-size:.42em;color:var(--muted);letter-spacing:.02em;margin-left:12px;font-weight:500}
+.round{font-size:clamp(18px,2vw,28px);color:var(--muted);text-align:right}
+.round b{color:var(--gold);font-size:1.5em;font-variant-numeric:tabular-nums;margin:0 4px}
+.duel{flex:1;display:grid;grid-template-columns:1fr auto 1fr;gap:clamp(12px,2vw,28px);align-items:stretch;min-height:0}
+.team{
+  --c:var(--red);position:relative;border-radius:24px;border:2px solid color-mix(in srgb,var(--c) 70%,transparent);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c) 20%,transparent),color-mix(in srgb,var(--c) 6%,transparent));
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:18px;min-height:280px;
+  transition:transform .12s,box-shadow .2s;text-align:center;
+}
+.team.b{--c:var(--frost)}
+.team:not(:disabled):hover{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 35%,transparent),0 18px 50px -20px var(--c)}
+.team:not(:disabled):active{transform:scale(.985)}
+.team:disabled{cursor:default}
+.team .tname{font-size:clamp(30px,5vw,76px);font-weight:800;letter-spacing:.04em;line-height:1.1}
+.team .tname.two,.champ .n.two{display:flex;flex-direction:column;align-items:center}
+.team .tname.two{font-size:clamp(24px,3.6vw,54px)}
+.team .tname.two i,.champ .n.two i{font-style:normal;font-size:.45em;line-height:1;color:var(--muted);-webkit-text-fill-color:var(--muted)}
+.champ .n.two{font-size:clamp(44px,6.5vw,96px)}
+.team .score{font-size:clamp(90px,19vh,220px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;color:var(--c);text-shadow:0 6px 40px color-mix(in srgb,var(--c) 45%,transparent)}
+.team .hint{font-size:clamp(14px,1.3vw,18px);color:var(--muted);display:flex;gap:8px;align-items:center}
+.team kbd,.keys kbd{font-family:inherit;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 7px;font-size:.9em}
+.team .flag{position:absolute;top:14px;left:50%;transform:translateX(-50%);font-size:14px;font-weight:700;padding:4px 12px;border-radius:999px;background:var(--c);color:#0d1d19;white-space:nowrap}
+.team.won .flag{background:var(--gold);font-size:17px}
+.team.won{border-color:var(--gold);box-shadow:0 0 0 4px rgba(243,195,79,.25),0 0 70px -10px rgba(243,195,79,.6)}
+.team.pop{animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(1)}35%{transform:scale(1.04)}100%{transform:scale(1)}}
+.mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.mid .vs{font-size:clamp(28px,3.4vw,50px);font-weight:900;color:var(--gold);font-style:italic}
+.mid .tie{font-size:15px;color:var(--muted);writing-mode:vertical-rl;letter-spacing:.2em}
+
+.track{margin-top:18px;overflow-x:auto}
+.track table{border-collapse:separate;border-spacing:5px;width:100%;min-width:640px;table-layout:fixed}
+.track col.nm{width:clamp(110px,14vw,230px)} .track col.tt{width:clamp(56px,5.5vw,80px)}
+.track th,.track td{height:clamp(38px,5.2vh,54px);border-radius:9px;text-align:center;font-size:clamp(14px,1.4vw,19px)}
+.track thead th{height:auto;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums;font-size:14px}
+.track thead th.now{color:var(--gold);font-weight:700}
+.track tbody th{text-align:left;padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:var(--c)}
+.track tr.a{--c:var(--red)} .track tr.b{--c:var(--frost)}
+.track td.cell{background:rgba(255,255,255,.05);border:1px solid transparent;cursor:pointer;padding:0;transition:background .15s}
+.track td.cell:hover{border-color:var(--line)}
+.track td.cell.hit{background:color-mix(in srgb,var(--c) 85%,transparent)}
+.track td.cell.hit svg{width:58%;height:58%;max-width:26px;color:#0d1d19}
+.track td.cell.now{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.track td.sum{font-weight:900;font-size:clamp(18px,1.9vw,26px);color:var(--c);font-variant-numeric:tabular-nums;padding:0;background:rgba(255,255,255,.07)}
+.foot{display:flex;align-items:center;gap:14px;margin-top:14px;flex-wrap:wrap}
+.keys{color:var(--muted);font-size:14px;display:flex;gap:14px;flex-wrap:wrap}
+.foot .sp{flex:1}
+.banner{margin-top:14px;border-radius:16px;padding:14px 20px;background:rgba(243,195,79,.12);border:1px solid rgba(243,195,79,.4);display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:clamp(17px,1.7vw,22px)}
+.banner b{color:var(--gold)}
+.banner .sp{flex:1}
+
+/* 排名 */
+.rank{max-width:1100px;width:100%;margin:0 auto}
+.rank h1{margin:4px 0 4px;font-size:clamp(28px,3.8vw,52px);letter-spacing:.06em}
+.rank .sub{color:var(--muted);margin:0 0 18px;font-size:17px}
+.board{display:grid;gap:10px}
+.line{display:grid;grid-template-columns:56px minmax(160px,320px) 1fr 80px;align-items:center;gap:14px;padding:10px 16px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+.line .no{font-size:26px;font-weight:900;color:var(--muted);text-align:center}
+.line .nm{font-size:clamp(20px,2.2vw,30px);font-weight:800}
+.line .nm small{display:block;font-size:13px;color:var(--muted);font-weight:500}
+.line .bar{height:16px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.line .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#c9893a,var(--gold));transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.line .pt{font-size:clamp(26px,2.8vw,40px);font-weight:900;text-align:right;font-variant-numeric:tabular-nums}
+.line.top{border-color:rgba(243,195,79,.55);background:rgba(243,195,79,.1)}
+.line.top .no{color:var(--gold)}
+.callout{margin-top:18px}
+.callout .pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.callout select{background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:17px}
+.callout select option{background:#10231e}
+
+.champ{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;margin:4px 0 26px}
+.champ svg{width:clamp(110px,17vh,190px);height:auto;filter:drop-shadow(0 10px 40px rgba(243,195,79,.55));animation:float 3s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px)}}
+.champ .t{font-size:clamp(18px,2vw,26px);color:var(--gold);letter-spacing:.5em;margin-right:-.5em}
+.champ .n{font-size:clamp(54px,9vw,130px);font-weight:900;line-height:1.05;letter-spacing:.04em;background:linear-gradient(180deg,#fff7dc,var(--gold) 70%,#c98a2c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.champ .s{color:var(--muted);font-size:18px}
+
+/* WINNER! 特效 */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:5;display:grid;place-items:center}
+.burst{--c:var(--red);position:relative;display:flex;flex-direction:column;align-items:center;animation:burstOut 1.7s ease forwards}
+.burst.b{--c:var(--frost)}
+.burst .rays{position:absolute;left:50%;top:50%;width:150vmax;height:150vmax;margin:-75vmax 0 0 -75vmax;border-radius:50%;
+  background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--c) 28%,transparent) 0 6deg,transparent 6deg 18deg);
+  -webkit-mask:radial-gradient(closest-side,#000 8%,transparent 70%);mask:radial-gradient(closest-side,#000 8%,transparent 70%);
+  animation:spin 1.7s linear}
+.burst .w{position:relative;margin:0;font-size:clamp(80px,15vw,220px);font-weight:900;font-style:italic;letter-spacing:.02em;line-height:1;
+  color:#fff8e0;-webkit-text-stroke:3px var(--gold);text-shadow:0 0 30px var(--c),0 8px 0 #7a4e10,0 14px 40px rgba(0,0,0,.5);animation:slam .5s cubic-bezier(.2,1.7,.35,1)}
+.burst .who{position:relative;margin:10px 0 0;font-size:clamp(30px,5vw,72px);font-weight:900;padding:4px 28px;border-radius:999px;background:var(--c);color:#0d1d19;animation:rise .45s .12s both cubic-bezier(.2,1.5,.4,1)}
+.burst .rd{position:relative;margin:10px 0 0;font-size:clamp(16px,1.8vw,24px);color:var(--ink);text-shadow:0 2px 8px #000;animation:rise .4s .2s both}
+@keyframes slam{0%{transform:scale(3) rotate(-8deg);opacity:0}100%{transform:none;opacity:1}}
+@keyframes rise{0%{transform:translateY(30px);opacity:0}100%{transform:none;opacity:1}}
+@keyframes spin{to{transform:rotate(60deg)}}
+@keyframes burstOut{0%,78%{opacity:1}100%{opacity:0;transform:scale(1.06)}}
+
+@media (max-width:760px){
+  .pairs{grid-template-columns:1fr}
+  header{flex-wrap:wrap}
+  nav.tabs{margin-left:0;order:3;width:100%}
+  .duel{grid-template-columns:1fr 1fr}
+  .mid{display:none}
+  .team{min-height:200px}
+  .team .hint{display:none}
+  .mhead{flex-wrap:wrap}
+  .mhead h1 small{display:block;margin:6px 0 0}
+  .round{white-space:nowrap}
+  .line{grid-template-columns:40px 1fr 60px}
+  .line .bar{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<main>
+  <header>
+    <div class="brand"><b>聖誕搶杯王</b><span>桌次對抗計分表</span></div>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="tools">
+      <button class="icon" id="musicBtn" aria-pressed="true" title="音樂">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+      </button>
+      <button class="icon" id="volBtn" title="音量" aria-expanded="false" aria-controls="volPanel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+      </button>
+      <button class="icon" id="setupBtn" title="設定桌次">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+    </div>
+    <div class="bulbs" id="bulbs"></div>
+    <div class="volpanel" id="volPanel" hidden>
+      <h3>音量</h3>
+      <label><span>背景音樂</span><input type="range" min="0" max="100" data-vol="music"><output></output></label>
+      <label><span>Winner 音效</span><input type="range" min="0" max="100" data-vol="winner"><output></output><button class="try" data-try="winner">試聽</button></label>
+      <label><span>搶杯王音效</span><input type="range" min="0" max="100" data-vol="champion"><output></output><button class="try" data-try="champion">試聽</button></label>
+    </div>
+  </header>
+
+  <section class="setup" id="setup" hidden>
+    <div>
+      <h1>聖誕<em>搶杯王</em></h1>
+      <p class="lead">每場左右各一組，一組可以放 1～2 桌。每回合判一組勝得 1 分；全部比完比各組總分，最高分獲勝，最高分同分就加賽。</p>
+    </div>
+    <div class="card"><div class="count"><label>總共 <input type="number" id="countIn" min="2" max="60" inputmode="numeric"> 桌</label><small id="countNote"></small></div><h2>參賽桌次<small>點名字可以改；按住方塊拖到下面的對戰安排</small></h2><div class="pool" id="pool" data-drop="pool"></div></div>
+    <div class="card"><h2>對戰安排<small>VS 左右各放 1～2 桌；拖回上面可取消，拖到已滿的組會互換</small></h2><div class="pairs" id="pairs"></div><p class="warn" id="pairWarn" hidden></p></div>
+    <div class="card rounds"><span>每場回合數</span><input type="number" id="roundsIn" min="1" max="20"><small style="color:var(--muted)">紙本是 10 回合</small></div>
+    <div class="go">
+      <button class="btn" id="startBtn">開始比賽</button>
+      <button class="btn ghost" id="resetBtn">清除所有分數</button>
+      <small>分數會自動存在這台電腦，重新整理也不會不見。<br>背景音樂：Jingle Bells – Kevin MacLeod (incompetech.com)，CC BY 3.0</small>
+    </div>
+  </section>
+
+  <section id="match" hidden></section>
+  <section class="rank" id="rank" hidden></section>
+</main>
+<div id="fx"></div>
+
+<script>
+"use strict";
+/* ================= 狀態 =================
+   每一場左右各一組，一組 1～2 桌；每回合判一組勝得 1 分。全部比完比各組總分，最高分同分就加賽。 */
+const KEY="xmas-cup.v2";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DIG="零一二三四五六七八九";
+function cn(n){if(n<=10)return n===10?"十":DIG[n];const t=Math.floor(n/10),u=n%10;return(t>1?DIG[t]:"")+"十"+(u?DIG[u]:"")}
+const nameOf=i=>"第"+(i+1)+"桌";
+const emptyPairs=n=>Array.from({length:Math.max(1,Math.ceil(n/4))},()=>[[],[]]);
+function fresh(n=14){return{phase:"setup",N:n,teams:Array.from({length:n},(_,i)=>nameOf(i)),pairs:emptyPairs(n),R:10,matches:[],extra:null,view:0,undo:[],announced:null}}
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
+if(!S||!Array.isArray(S.teams)||!Array.isArray(S.pairs))S=fresh();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+
+const score=(m,side)=>m.rounds.filter(r=>r===side).length;
+const current=m=>m.rounds.indexOf(null);           // -1：本場已打完
+const done=m=>current(m)<0;
+const label=list=>list.map(i=>S.teams[i]).join("・");
+const matchAt=v=>v==="extra"?S.extra:S.matches[v];
+const titleOf=v=>v==="extra"?"加賽":"第"+cn(v+1)+"場";
+function groups(){
+  const g=[];
+  S.matches.forEach((m,i)=>["a","b"].forEach(side=>g.push({id:i+side,match:i,teams:m[side],pts:score(m,side)})));
+  return g;
+}
+function standing(){
+  const g=groups().sort((x,y)=>y.pts-x.pts||x.match-y.match);
+  const ready=S.matches.length>0&&S.matches.every(done);
+  const max=g.length?g[0].pts:0,top=g.filter(x=>x.pts===max),x=S.extra;
+  let champion=null;
+  if(ready){
+    if(top.length===1)champion=top[0];
+    else if(x&&done(x)){const a=score(x,"a"),b=score(x,"b");if(a!==b)champion=g.find(q=>q.id===(a>b?x.ga:x.gb))}
+  }
+  return {g,ready,top,champion};
+}
+
+/* ================= 音樂與音效 =================
+   背景音樂：Jingle Bells – Kevin MacLeod (incompetech.com)，CC BY 3.0，用 <audio> 播，直接開檔也能用。
+   特效音（號角、鐘琴、雪橇鈴）即時合成；男聲大吼是預先做好的音檔。 */
+const Snd=(()=>{
+  let ctx,sfx,noise,duckTimer=0,fadeTimer=0;
+  let on=true; try{on=localStorage.getItem("xmas-cup.music")!=="off"}catch{}
+  // 音量（0～1），由右上角喇叭面板調整並存在這台電腦：music 背景音樂、winner 回合勝、champion 搶杯王
+  const VOL={music:.45,winner:.5,champion:1};
+  try{Object.assign(VOL,JSON.parse(localStorage.getItem("xmas-cup.vol"))||{})}catch{}
+  const duckVol=()=>VOL.music*.27;
+  const music=new Audio("jingle-bells.mp3?v=1");
+  music.loop=true;music.preload="auto";music.volume=VOL.music;
+  const hz=n=>440*2**((n-69)/12);
+  function init(){
+    if(ctx)return true;
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return false;
+    ctx=new AC();
+    const comp=ctx.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=4;
+    comp.connect(ctx.destination);
+    sfx=ctx.createGain();sfx.gain.value=.9;sfx.connect(comp);
+    noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
+    const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    return true;
+  }
+  function env(t,a,peak,dec,dest){const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+dec);g.connect(dest);return g}
+  function osc(type,f,t,len,dest){const o=ctx.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);o.connect(dest);o.start(t);o.stop(t+len+.05);return o}
+  function bell(t,n,v,dest,dec=1.1){             // 鐘琴：非整數泛音、快速衰減
+    [[1,1,dec],[2.76,.32,dec*.45],[5.4,.12,dec*.22]].forEach(([r,a,d])=>osc("sine",hz(n)*r,t,d,env(t,.003,v*a,d,dest)));
+  }
+  function kick(t,v,dest){const o=osc("sine",130,t,.34,env(t,.002,v,.3,dest));o.frequency.exponentialRampToValueAtTime(40,t+.26)}
+  function hiss(t,type,f,q,v,dec,dest){
+    const s=ctx.createBufferSource();s.buffer=noise;const fl=ctx.createBiquadFilter();fl.type=type;fl.frequency.value=f;fl.Q.value=q;
+    s.connect(fl).connect(env(t,.002,v,dec,dest));s.start(t,Math.random()*.6);s.stop(t+dec+.05);
+  }
+  function brass(t,n,len,v,dest){
+    const f=ctx.createBiquadFilter();f.type="lowpass";f.frequency.setValueAtTime(500,t);f.frequency.linearRampToValueAtTime(3400,t+.05);f.frequency.exponentialRampToValueAtTime(1300,t+len+.2);
+    const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.025);g.gain.setValueAtTime(v*.8,t+len);g.gain.exponentialRampToValueAtTime(.0001,t+len+.3);
+    f.connect(g).connect(dest);[-7,7].forEach(c=>{osc("sawtooth",hz(n),t,len+.35,f).detune.value=c});
+  }
+  // 音量慢慢移到 target（HTMLAudio 沒有自動漸變）
+  function fadeTo(target,ms){
+    clearInterval(fadeTimer);const from=music.volume,t0=performance.now();
+    fadeTimer=setInterval(()=>{const k=Math.min(1,(performance.now()-t0)/ms);music.volume=from+(target-from)*k;if(k>=1)clearInterval(fadeTimer)},30);
+  }
+  function start(){
+    if(!on||document.hidden||!music.paused)return;
+    music.volume=VOL.music;music.play().catch(()=>{});status();
+  }
+  function stop(){clearTimeout(duckTimer);clearInterval(fadeTimer);music.pause();status()}
+  function duck(sec){                              // 特效時把音樂壓低，結束後再拉回來
+    if(music.paused)return;
+    clearTimeout(duckTimer);fadeTo(duckVol(),80);
+    duckTimer=setTimeout(()=>{duckTimer=0;fadeTo(VOL.music,700)},sec*1000);
+  }
+  // 男聲大吼（預先做好的音檔）；讀不到才退回瀏覽器語音
+  const VOX={winner:new Audio("winner.mp3?v=1"),champion:new Audio("champion.mp3?v=1")};
+  const voxVol=()=>{VOX.winner.volume=VOL.winner;VOX.champion.volume=.8*VOL.champion};voxVol();
+  Object.values(VOX).forEach(a=>{a.preload="auto"});
+  function shout(name,text){
+    const a=VOX[name];a.currentTime=0;
+    a.play().catch(()=>say(text));
+  }
+  function say(text){
+    if(!("speechSynthesis" in window))return;
+    const u=new SpeechSynthesisUtterance(text);u.lang="en-US";u.rate=1.02;u.pitch=1.15;u.volume=.5;
+    const v=speechSynthesis.getVoices().find(v=>/^en/i.test(v.lang));
+    if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u);
+  }
+  function ready(){if(!on||!init())return false;if(ctx.state!=="running")ctx.resume().catch(()=>{});return true}
+  function winner(){                                // 回合勝：號角四連音 + 鐘琴滑音 + 雪橇鈴 + 喊 Winner!（整體音量減半）
+    if(!ready())return;
+    const t=ctx.currentTime+.02,out=ctx.createGain();out.gain.value=VOL.winner;out.connect(sfx);duck(1.9);
+    [[0,67],[.1,72],[.2,76]].forEach(([d,n])=>brass(t+d,n,.08,.2,out));
+    [79,76,72,67].forEach(n=>brass(t+.3,n,.62,.14,out));
+    kick(t+.3,.9,out);hiss(t+.3,"highpass",5200,.5,.22,1.3,out);
+    [0,2,4,7,9,12,14,16,19].forEach((k,i)=>bell(t+.3+i*.035,79+k,.09,out,.7));
+    for(let i=0;i<16;i++)hiss(t+.28+i*.032,"highpass",7800,.8,.09*(1-i/18),.05,out);
+    setTimeout(()=>shout("winner","Winner!"),300);
+  }
+  function champion(){                             // 搶杯王：較長的凱旋號角
+    if(!ready())return;
+    const t=ctx.currentTime+.03,out=ctx.createGain();out.gain.value=VOL.champion;out.connect(sfx);duck(4.2);
+    [[0,67,.1],[.13,67,.1],[.26,67,.1],[.4,72,.5],[.95,76,.22],[1.2,79,.9]].forEach(([d,n,l])=>brass(t+d,n,l,.2,out));
+    [79,76,72,64,48].forEach(n=>brass(t+1.2,n,1.3,.11,out));
+    [0,.4,1.2].forEach(d=>kick(t+d,.9,out));
+    hiss(t+1.2,"highpass",4800,.5,.3,2.4,out);
+    for(let i=0;i<24;i++)bell(t+1.2+i*.06,84+[0,4,7,12,16,19][i%6]-(i>11?12:0),.08,out,.9);
+    for(let i=0;i<30;i++)hiss(t+1.15+i*.04,"highpass",7800,.8,.1*(1-i/32),.05,out);
+    setTimeout(()=>shout("champion","Champion!"),1200);
+  }
+  function tickSfx(){if(ready())bell(ctx.currentTime+.01,84,.1,sfx,.4)}
+  const btn=$("#musicBtn");
+  function status(){btn.setAttribute("aria-pressed",String(on));btn.title=on?"關閉音樂與音效":"開啟音樂與音效"}
+  function toggle(){
+    on=!on;try{localStorage.setItem("xmas-cup.music",on?"on":"off")}catch{}
+    if(on)start();else{stop();window.speechSynthesis&&speechSynthesis.cancel();Object.values(VOX).forEach(a=>a.pause())}
+    status();
+  }
+  function setVol(key,v){
+    VOL[key]=Math.max(0,Math.min(1,v));
+    try{localStorage.setItem("xmas-cup.vol",JSON.stringify(VOL))}catch{}
+    voxVol();
+    if(key==="music"&&!duckTimer){clearInterval(fadeTimer);music.volume=VOL.music}
+  }
+  document.addEventListener("visibilitychange",()=>document.hidden?stop():start());
+  status();
+  return {start,stop,toggle,winner,champion,tickSfx,setVol,vol:VOL};
+})();
+
+/* ================= 畫面 ================= */
+let lock=0;
+function render(){
+  const play=S.phase==="play";
+  $("#setup").hidden=play;
+  $("#match").hidden=!play||S.view==="rank";
+  $("#rank").hidden=!play||S.view!=="rank";
+  renderTabs();
+  if(!play)renderSetup();
+  else if(S.view==="rank")renderRank();
+  else renderMatch();
+}
+function renderTabs(){
+  const tabs=$("#tabs");
+  if(S.phase!=="play"){tabs.innerHTML="";return}
+  const st=standing(),ok='<span class="ok">✓</span>';
+  tabs.innerHTML=S.matches.map((m,i)=>`<button data-view="${i}" class="${S.view===i?"on":""}">${titleOf(i)}${done(m)?ok:""}</button>`).join("")
+    +(S.extra?`<button data-view="extra" class="${S.view==="extra"?"on":""}">加賽${done(S.extra)?ok:""}</button>`:"")
+    +`<button data-view="rank" class="${S.view==="rank"?"on":""}">${st.champion?"搶杯王":"總排名"}</button>`;
+}
+
+/* ---- 設定：桌次方塊拖到每場的左右兩組 ---- */
+function tile(i){return `<div class="tile" data-team="${i}"><input data-name="${i}" value="${esc(S.teams[i])}" maxlength="10" aria-label="桌次名稱" spellcheck="false"></div>`}
+function renderSetup(){
+  const started=S.matches.some(m=>m.rounds.some(r=>r));
+  $("#countIn").value=S.N;$("#countIn").disabled=started;
+  $("#countNote").textContent=started?"比賽已經開始，要改桌數請先按「清除所有分數」":"改桌數會重新產生方塊";
+  const placed=S.pairs.flat(2);
+  const free=S.teams.map((_,i)=>i).filter(i=>!placed.includes(i));
+  $("#pool").innerHTML=free.map(tile).join("")||`<p class="done">${S.N} 桌都排好了</p>`;
+  const busy=i=>S.matches[i]&&S.matches[i].rounds.some(r=>r);
+  $("#pairs").innerHTML=S.pairs.map((p,i)=>`<div class="bout" data-bout="${i}">
+      <div class="bhead"><b>第${cn(i+1)}場</b>${S.pairs.length>1&&!busy(i)?`<button class="x" data-del="${i}" title="刪除這一場" aria-label="刪除第${cn(i+1)}場">×</button>`:""}</div>
+      <div class="slots"><div class="side" data-drop="${i}-0">${p[0].map(tile).join("")}</div><span class="vs">VS</span><div class="side" data-drop="${i}-1">${p[1].map(tile).join("")}</div></div>
+    </div>`).join("")+`<button class="addbout" id="addBout">＋ 新增一場</button>`;
+  $("#roundsIn").value=S.R;
+  checkPairs();
+  $("#startBtn").textContent=S.matches.length?"回到比賽":"開始比賽";
+}
+function checkPairs(){
+  const open=S.pairs.map((p,i)=>!p[0].length||!p[1].length?"第"+cn(i+1)+"場":null).filter(Boolean);
+  const left=S.N-S.pairs.flat(2).length;
+  const w=$("#pairWarn"),msg=[];
+  if(open.length)msg.push(open.join("、")+"左右都要至少放一桌");
+  if(left>0)msg.push(`還有 ${left} 桌沒排進比賽`+(open.length?"":"（沒排的桌不計分，還是可以開始）"));
+  w.hidden=!msg.length;w.textContent=msg.join("；");
+  $("#startBtn").disabled=open.length>0;
+}
+function setCount(n){
+  n=Math.max(2,Math.min(60,n||14));
+  if(n===S.N)return;
+  if(n>S.N)for(let i=S.N;i<n;i++)S.teams.push(nameOf(i));
+  else{S.teams.length=n;S.pairs.forEach(p=>p.forEach((l,k)=>p[k]=l.filter(t=>t<n)))}
+  S.N=n;
+  if(S.pairs.flat(2).length===0)S.pairs=emptyPairs(n);
+  save();renderSetup();
+}
+function whereIs(team){for(let m=0;m<S.pairs.length;m++)for(let k=0;k<2;k++)if(S.pairs[m][k].includes(team))return[m,k];return null}
+function dropTeam(team,key,onTeam){
+  const from=whereIs(team),fromList=from&&S.pairs[from[0]][from[1]];
+  if(key==="pool"){if(fromList)fromList.splice(fromList.indexOf(team),1)}
+  else{
+    const [m,k]=key.split("-").map(Number),list=S.pairs[m][k];
+    if(list.includes(team))return;
+    if(list.length<2){if(fromList)fromList.splice(fromList.indexOf(team),1);list.push(team)}
+    else{                                            // 這組已有兩桌：跟放上去的那桌互換（沒對準就換第二桌）
+      const out=list.includes(onTeam)?onTeam:list[1];
+      if(fromList)fromList[fromList.indexOf(team)]=out;
+      list[list.indexOf(out)]=team;
+    }
+  }
+  save();renderSetup();
+}
+let drag=null;
+function dropTarget(x,y){
+  const el=document.elementFromPoint(x,y);if(!el)return null;
+  const t=el.closest(".tile"),onTeam=t?+t.dataset.team:null;
+  let zone=el.closest("[data-drop]");
+  if(!zone){const bout=el.closest("[data-bout]");if(bout){const ss=[...bout.querySelectorAll(".side")];zone=ss.find(s=>s.children.length<2)||ss[1]}}
+  return zone?{zone,key:zone.dataset.drop,onTeam}:null;
+}
+document.addEventListener("pointerdown",e=>{
+  const t=e.target.closest(".tile");
+  if(!t||S.phase!=="setup"||e.button>0)return;
+  if(e.target.matches("input")&&document.activeElement===e.target)return;   // 正在改字：照常選字
+  if(e.target.matches("input"))e.preventDefault();                          // 先別進入編輯，看是點還是拖
+  drag={team:+t.dataset.team,el:t,x:e.clientX,y:e.clientY,moved:false,input:e.target.matches("input")?e.target:null};
+});
+document.addEventListener("pointermove",e=>{
+  if(!drag)return;
+  if(!drag.moved){
+    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
+    drag.moved=true;
+    const r=drag.el.getBoundingClientRect();
+    drag.dx=drag.x-r.left;drag.dy=drag.y-r.top;
+    drag.ghost=drag.el.cloneNode(true);drag.ghost.classList.add("drag");
+    drag.ghost.style.width=r.width+"px";drag.ghost.style.height=r.height+"px";
+    document.body.appendChild(drag.ghost);drag.el.classList.add("lifted");
+    if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  }
+  e.preventDefault();
+  drag.ghost.style.left=(e.clientX-drag.dx)+"px";drag.ghost.style.top=(e.clientY-drag.dy)+"px";
+  const over=dropTarget(e.clientX,e.clientY),z=over&&over.zone;
+  document.querySelectorAll(".over").forEach(n=>n!==z&&n.classList.remove("over"));
+  if(z)z.classList.add("over");
+},{passive:false});
+function endDrag(e,cancel){
+  if(!drag)return;
+  const d=drag;drag=null;
+  document.querySelectorAll(".over").forEach(n=>n.classList.remove("over"));
+  if(!d.moved){if(d.input&&!cancel){d.input.focus();d.input.select()}return}
+  d.ghost.remove();d.el.classList.remove("lifted");
+  const over=cancel?null:dropTarget(e.clientX,e.clientY);
+  if(over){Snd.tickSfx();dropTeam(d.team,over.key,over.onTeam)}
+}
+document.addEventListener("pointerup",e=>endDrag(e,false));
+document.addEventListener("pointercancel",e=>endDrag(e,true));
+
+/* ---- 對戰 ---- */
+const STAR='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>';
+function bigName(list){
+  return list.length>1?`<span class="tname two">${list.map(i=>`<span>${esc(S.teams[i])}</span>`).join("<i>＋</i>")}</span>`
+                      :`<span class="tname">${esc(S.teams[list[0]])}</span>`;
+}
+function renderMatch(){
+  const v=S.view,m=matchAt(v);
+  if(!m){S.view=0;save();return render()}
+  const r=current(m),A=score(m,"a"),B=score(m,"b"),fin=r<0;
+  const lead=A===B?"":A>B?"a":"b",st=standing();
+  const card=(side,pts,key)=>{
+    const won=fin&&lead===side,flag=won?(v==="extra"?"搶杯王":"本場勝出"):(!fin&&lead===side&&r>0?"領先":"");
+    return `<button class="team ${side}${won?" won":""}" data-award="${side}" ${fin?"disabled":""}>
+      ${flag?`<span class="flag">${flag}</span>`:""}${bigName(m[side])}
+      <span class="score">${pts}</span>
+      <span class="hint">${fin?"":`點這裡判本回合勝 <kbd>${key}</kbd>`}</span></button>`;
+  };
+  const cells=side=>m.rounds.map((x,k)=>`<td class="cell${x===side?" hit":""}${k===r?" now":""}" data-cell="${k}" data-side="${side}" title="第 ${k+1} 回合：點一下更正">${x===side?STAR:""}</td>`).join("");
+  let banner="";
+  if(fin){
+    const res=A===B?`本場平手 <b>${A} : ${B}</b>`:`<b>${esc(label(m[lead]))}</b> 以 <b>${Math.max(A,B)} : ${Math.min(A,B)}</b> 拿下${titleOf(v)}`;
+    let next;
+    if(typeof v==="number"&&v+1<S.matches.length)next=`<button class="btn" data-view="${v+1}">下一場：${titleOf(v+1)} →</button>`;
+    else if(v==="extra"&&A===B)next=`<button class="btn" id="moreRound">再加一回合</button>`;
+    else next=`<button class="btn" data-view="rank">${st.champion?"公布搶杯王 →":"看總排名 →"}</button>`;
+    banner=`<div class="banner"><span>${res}</span><span class="sp"></span>${next}</div>`;
+  }
+  $("#match").innerHTML=`
+    <div class="mhead"><h1>${titleOf(v)}<small>${v==="extra"?"勝者為搶杯王":`共 ${S.matches.length} 場`}</small></h1>
+      <div class="round">${fin?"本場結束":`第<b>${String(r+1).padStart(2,"0")}</b>回合 / ${m.rounds.length}`}</div></div>
+    <div class="duel">${card("a",A,"←")}<div class="mid"><span class="vs">VS</span></div>${card("b",B,"→")}</div>
+    <div class="track"><table><colgroup><col class="nm">${m.rounds.map(()=>"<col>").join("")}<col class="tt"></colgroup>
+      <thead><tr><th></th>${m.rounds.map((_,k)=>`<th class="${k===r?"now":""}">${String(k+1).padStart(2,"0")}</th>`).join("")}<th>總分</th></tr></thead>
+      <tbody><tr class="a"><th title="${esc(label(m.a))}">${esc(label(m.a))}</th>${cells("a")}<td class="sum">${A}</td></tr>
+             <tr class="b"><th title="${esc(label(m.b))}">${esc(label(m.b))}</th>${cells("b")}<td class="sum">${B}</td></tr></tbody></table></div>
+    ${banner}
+    <div class="foot"><div class="keys"><span><kbd>←</kbd> <kbd>→</kbd> 判回合勝</span><span><kbd>Z</kbd> 復原</span><span>點格子可更正</span><span><kbd>M</kbd> 音樂</span></div>
+      <span class="sp"></span><button class="btn ghost" id="undoBtn" ${(S.undo||[]).length?"":"disabled"}>復原上一步</button></div>`;
+}
+
+/* ---- 排名 ---- */
+function renderRank(){
+  const st=standing(),max=Math.max(1,...st.g.map(x=>x.pts)),tie=st.top.length>1;
+  let html="";
+  if(st.champion){
+    const c=st.champion;
+    html+=`<div class="champ">${TROPHY}<div class="t">搶杯王</div><div class="n${c.teams.length>1?" two":""}">${c.teams.map(i=>`<span>${esc(S.teams[i])}</span>`).join("<i>＋</i>")}</div>
+      <div class="s">${titleOf(c.match)} · 總分 ${c.pts} 分${tie?" · 加賽勝出":""}</div></div>`;
+  }
+  html+=`<h1>${st.champion?"最終排名":"總排名"}</h1><p class="sub">${st.ready?"各組總分":"比賽進行中，暫定排名（各組總分）"}</p><div class="board">`;
+  const order=st.champion?[st.champion].concat(st.g.filter(x=>x!==st.champion)):st.g;
+  let rankNo=0,prev=null;
+  order.forEach((x,k)=>{
+    if(x.pts!==prev)rankNo=k+1;
+    prev=x.pts;
+    if(st.champion&&tie&&st.top.includes(x))rankNo=x===st.champion?1:2;   // 加賽分出一二名
+    html+=`<div class="line${st.ready&&x.pts===st.g[0].pts?" top":""}"><span class="no">${rankNo}</span>
+      <span class="nm">${esc(label(x.teams))}<small>${titleOf(x.match)}</small></span>
+      <span class="bar"><i style="width:${x.pts/max*100}%"></i></span><span class="pt">${x.pts}</span></div>`;
+  });
+  html+=`</div>`;
+  if(st.ready&&tie&&!S.extra){
+    const names=st.top.map(x=>`<b>${esc(label(x.teams))}</b>`).join("、");
+    const opt=k=>st.top.map((x,j)=>`<option value="${x.id}"${j===k?" selected":""}>${esc(label(x.teams))}</option>`).join("");
+    const pick=st.top.length>2?`<div class="pick">選兩組加賽：<select id="x0">${opt(0)}</select> VS <select id="x1">${opt(1)}</select></div>`:"";
+    html+=`<div class="banner callout" style="display:block"><div>最高分同分：${names}（${st.top[0].pts} 分）→ 加賽</div>${pick}<div style="margin-top:12px"><button class="btn" id="extraBtn">開始加賽</button></div></div>`;
+  }else if(S.extra&&!st.champion){
+    html+=`<div class="banner"><span>加賽進行中</span><span class="sp"></span><button class="btn" data-view="extra">回到加賽 →</button></div>`;
+  }
+  $("#rank").innerHTML=html;
+  if(st.champion&&S.announced!==st.champion.id){
+    S.announced=st.champion.id;save();
+    Snd.champion();confetti(240);
+  }
+}
+const TROPHY=`<svg viewBox="0 0 120 130" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".55" stop-color="#f3c34f"/><stop offset="1" stop-color="#b9781f"/></linearGradient></defs>
+<path d="M30 10h60v28c0 20-13 36-30 36S30 58 30 38z" fill="url(#g)"/><path d="M30 18H14c0 18 8 28 20 30M90 18h16c0 18-8 28-20 30" fill="none" stroke="#e3a93c" stroke-width="7" stroke-linecap="round"/>
+<rect x="53" y="72" width="14" height="22" fill="#d99a33"/><rect x="36" y="94" width="48" height="12" rx="3" fill="url(#g)"/><rect x="28" y="106" width="64" height="16" rx="4" fill="#7a2230"/>
+<path d="M60 24l4 8.3 9.1 1.3-6.6 6.4 1.6 9-8.1-4.3-8.1 4.3 1.6-9-6.6-6.4 9.1-1.3z" fill="#fff8e0" opacity=".9"/></svg>`;
+
+/* ================= 操作 ================= */
+function award(side){
+  if(S.phase!=="play"||S.view==="rank"||Date.now()<lock)return;
+  const m=matchAt(S.view);if(!m)return;
+  const r=current(m);if(r<0)return;
+  lock=Date.now()+500;
+  m.rounds[r]=side;S.undo=(S.undo||[]).concat([[S.view,r]]).slice(-300);save();
+  render();
+  const el=$(`.team.${side}`);if(el)el.classList.add("pop");
+  celebrate(side,m[side],r);
+}
+function celebrate(side,list,r){
+  Snd.winner();
+  const fx=$("#fx");
+  fx.innerHTML=`<div class="burst ${side}"><div class="rays"></div><p class="w">WINNER!</p><p class="who">${list.map(i=>esc(S.teams[i])).join(" ＋ ")}</p><p class="rd">第 ${r+1} 回合</p></div>`;
+  clearTimeout(celebrate.t);celebrate.t=setTimeout(()=>fx.innerHTML="",1750);
+  const box=($(`.team.${side} .score`)||document.body).getBoundingClientRect();
+  sparkle(box.left+box.width/2,box.top+box.height/2,side==="a"?["#e5434f","#ffd36b","#fff"]:["#80cdee","#ffd36b","#fff"]);
+}
+function undo(){
+  const u=S.undo||[];
+  while(u.length){
+    const [v,r]=u.pop(),m=matchAt(v);
+    if(m&&m.rounds[r]!=null){m.rounds[r]=null;S.view=v;break}
+  }
+  save();render();
+}
+function toggleCell(k,side){
+  const m=matchAt(S.view);if(!m)return;
+  if(m.rounds[k]===side)m.rounds[k]=null;
+  else{m.rounds[k]=side;S.undo=(S.undo||[]).concat([[S.view,k]])}
+  save();Snd.tickSfx();render();
+}
+function startGame(){
+  const R=Math.max(1,Math.min(20,parseInt($("#roundsIn").value,10)||10));
+  S.R=R;
+  S.pairs.forEach((p,i)=>{
+    const m=S.matches[i];
+    if(!m)S.matches[i]={a:p[0].slice(),b:p[1].slice(),rounds:Array(R).fill(null)};
+    else{m.a=p[0].slice();m.b=p[1].slice();
+      if(m.rounds.length<R)m.rounds=m.rounds.concat(Array(R-m.rounds.length).fill(null));
+      else if(m.rounds.length>R)m.rounds=m.rounds.slice(0,R);}
+  });
+  S.matches.length=S.pairs.length;
+  S.phase="play";
+  if(S.view==="extra"&&!S.extra)S.view=0;
+  if(typeof S.view==="number"&&!S.matches[S.view])S.view=0;
+  if(S.view===0){const open=S.matches.findIndex(m=>!done(m));if(open>0)S.view=open}
+  save();Snd.start();render();
+}
+
+document.addEventListener("click",e=>{
+  const t=e.target.closest("button,td.cell");if(!t)return;
+  if(t.matches("[data-award]"))return award(t.dataset.award);
+  if(t.matches("td.cell"))return toggleCell(+t.dataset.cell,t.dataset.side);
+  if(t.dataset.view!=null){const v=t.dataset.view;S.view=v==="rank"||v==="extra"?v:+v;save();render();window.scrollTo(0,0);return}
+  if(t.dataset.del!=null){
+    const i=+t.dataset.del;S.pairs.splice(i,1);
+    if(S.matches[i])S.matches.splice(i,1);
+    S.undo=[];save();return renderSetup();
+  }
+  if(t.dataset.try){return t.dataset.try==="winner"?Snd.winner():Snd.champion()}
+  switch(t.id){
+    case "musicBtn":return Snd.toggle();
+    case "volBtn":{
+      const pnl=$("#volPanel"),open=pnl.hidden;pnl.hidden=!open;t.setAttribute("aria-expanded",String(open));
+      if(open)pnl.querySelectorAll("[data-vol]").forEach(r=>{r.value=Math.round(Snd.vol[r.dataset.vol]*100);r.nextElementSibling.value=r.value+"%"});
+      return;
+    }
+    case "setupBtn":S.phase="setup";save();return render();
+    case "startBtn":return startGame();
+    case "undoBtn":return undo();
+    case "addBout":S.pairs.push([[],[]]);save();return renderSetup();
+    case "resetBtn":
+      if(!confirm("確定清除所有分數？桌次名稱和對戰安排會保留。"))return;
+      S.matches=[];S.extra=null;S.undo=[];S.announced=null;S.view=0;save();return render();
+    case "extraBtn":{
+      const st=standing();let a=st.top[0].id,b=st.top[1].id;
+      if($("#x0")){a=$("#x0").value;b=$("#x1").value;if(a===b)return alert("請選兩個不同的組")}
+      const ga=st.g.find(x=>x.id===a),gb=st.g.find(x=>x.id===b);
+      S.extra={ga:a,gb:b,a:ga.teams.slice(),b:gb.teams.slice(),rounds:Array(S.R).fill(null)};
+      S.view="extra";save();return render();
+    }
+    case "moreRound":S.extra.rounds.push(null);save();return render();
+  }
+});
+document.addEventListener("input",e=>{
+  const t=e.target;
+  if(t.dataset.vol){Snd.setVol(t.dataset.vol,t.value/100);t.nextElementSibling.value=t.value+"%";return}
+  if(t.dataset.name!=null){S.teams[+t.dataset.name]=t.value.trim()||nameOf(+t.dataset.name);save()}
+});
+document.addEventListener("change",e=>{
+  const t=e.target;
+  if(t.dataset.name!=null&&!t.value.trim())t.value=S.teams[+t.dataset.name];
+  if(t.id==="countIn")setCount(parseInt(t.value,10));
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&e.target.matches&&e.target.matches("[data-name],#countIn")){e.target.blur();return}
+  if(e.target.matches("input,select,textarea")||e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(k==="arrowleft"){e.preventDefault();award("a")}
+  else if(k==="arrowright"){e.preventDefault();award("b")}
+  else if(k==="z"){undo()}
+  else if(k==="m"){Snd.toggle()}
+});
+document.addEventListener("pointerdown",e=>{
+  const pnl=$("#volPanel");
+  if(!pnl.hidden&&!e.target.closest("#volPanel,#volBtn")){pnl.hidden=true;$("#volBtn").setAttribute("aria-expanded","false")}
+});
+// 瀏覽器要等第一次點擊才能出聲
+document.addEventListener("pointerdown",()=>{if(S.phase==="play")Snd.start()},{once:true});
+
+/* ================= 背景：雪花、星星、彩帶 ================= */
+const cv=$("#sky"),g=cv.getContext("2d");
+let W=0,H=0,flakes=[],bits=[];
+const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function size(){const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+"px";cv.style.height=H+"px";g.setTransform(d,0,0,d,0,0)}
+addEventListener("resize",size);size();
+for(let i=0;i<70;i++)flakes.push({x:Math.random(),y:Math.random(),r:.8+Math.random()*2.2,v:.15+Math.random()*.45,p:Math.random()*6});
+function sparkle(x,y,colors){
+  if(still)return;
+  for(let i=0;i<46;i++){const a=Math.random()*Math.PI*2,s=4+Math.random()*9;
+    bits.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-3,g:.28,life:1,d:.016+Math.random()*.012,c:colors[i%colors.length],star:i%3===0,r:3+Math.random()*4,rot:Math.random()*6})}
+}
+function confetti(n){
+  if(still)return;
+  const cs=["#e5434f","#f3c34f","#80cdee","#ffffff","#3fbf7f"];
+  for(let i=0;i<n;i++)bits.push({x:Math.random()*W,y:-20-Math.random()*H*.6,vx:(Math.random()-.5)*2,vy:2+Math.random()*3,g:.04,life:1,d:.0035+Math.random()*.003,c:cs[i%cs.length],star:false,r:4+Math.random()*5,rot:Math.random()*6,flip:Math.random()*6});
+}
+function starPath(x,y,r){g.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,rr=k%2?r*.45:r;g.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}g.closePath()}
+(function frame(){
+  g.clearRect(0,0,W,H);
+  if(!still){
+    g.fillStyle="rgba(255,255,255,.75)";
+    flakes.forEach(f=>{f.y+=f.v/H*2;f.p+=.01;if(f.y>1.02){f.y=-.02;f.x=Math.random()}
+      g.globalAlpha=.25+f.r/5;g.beginPath();g.arc((f.x+Math.sin(f.p)*.01)*W,f.y*H,f.r,0,7);g.fill()});
+    g.globalAlpha=1;
+  }
+  bits=bits.filter(b=>b.life>0&&b.y<H+40);
+  bits.forEach(b=>{b.vy+=b.g;b.vx*=.985;b.x+=b.vx;b.y+=b.vy;b.life-=b.d;b.rot+=.1;
+    g.globalAlpha=Math.max(0,Math.min(1,b.life*1.4));g.fillStyle=b.c;
+    if(b.star){starPath(b.x,b.y,b.r*1.4);g.fill()}
+    else{g.save();g.translate(b.x,b.y);g.rotate(b.rot);g.scale(1,b.flip!=null?Math.cos(b.rot*1.7):1);g.fillRect(-b.r/2,-b.r/4,b.r,b.r/2);g.restore()}});
+  g.globalAlpha=1;
+  requestAnimationFrame(frame);
+})();
+$("#bulbs").innerHTML=Array.from({length:22},(_,i)=>`<i style="--c:${["#e5434f","#f3c34f","#3fbf7f","#80cdee"][i%4]};--d:${(i*.37%2.4).toFixed(2)}s"></i>`).join("");
+if(window.speechSynthesis)speechSynthesis.getVoices();
+
+render();
+</script>
+</body>
+</html>
